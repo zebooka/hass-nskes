@@ -1,0 +1,12 @@
+services:
+  homeassistant:
+    container_name: homeassistant-nskes
+    image: "ghcr.io/home-assistant/home-assistant:2024.12"
+    volumes:
+      - ./.hass:/config
+      - ./custom_components/nskes:/config/custom_components/nskes
+      - ./tests:/tests:ro
+      - /etc/localtime:/etc/localtime:ro
+      - /run/dbus:/run/dbus:ro
+    privileged: true
+    network_mode: host
