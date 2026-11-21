@@ -35,11 +35,11 @@ sh: ## Go inside HA container
 ##@ Development
 
 logo: ## Generate PNG logo assets from SVG (requires ImageMagick)
-	magick -density 192 -background none -define svg:background-color=none assets/logo.svg -resize 256x256 custom_components/nskes/brand/logo.png
-	magick -density 192 -background none -define svg:background-color=none assets/logo.svg -resize 512x512 custom_components/nskes/brand/logo@2x.png
-	test `uname` = 'Darwin' && /Applications/ImageOptim.app/Contents/MacOS/ImageOptim custom_components/nskes/brand/logo.png custom_components/nskes/brand/logo@2x.png || true
-	cp custom_components/nskes/brand/logo.png custom_components/nskes/brand/icon.png
-	cp custom_components/nskes/brand/logo@2x.png custom_components/nskes/brand/icon@2x.png
+	magick -density 192 -background none -define svg:background-color=none assets/icon.svg -resize 256x256 custom_components/nskes/brand/icon.png
+	magick -density 192 -background none -define svg:background-color=none assets/icon.svg -resize 512x512 custom_components/nskes/brand/icon@2x.png
+	magick -density 192 -background none -define svg:background-color=none assets/logo.svg -resize 256x44 custom_components/nskes/brand/logo.png
+	magick -density 192 -background none -define svg:background-color=none assets/logo.svg -resize 512x87 custom_components/nskes/brand/logo@2x.png
+	test `uname` = 'Darwin' && /Applications/ImageOptim.app/Contents/MacOS/ImageOptim custom_components/nskes/brand/icon.png custom_components/nskes/brand/icon@2x.png custom_components/nskes/brand/logo.png custom_components/nskes/brand/logo@2x.png || true
 
 test: ## Run integration tests in the Home Assistant Docker image
 	docker exec $(HASS) python -m pytest -p no:cacheprovider /tests
