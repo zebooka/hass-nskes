@@ -1,7 +1,7 @@
 {
   "common": {
     "meter_verification_title": "Meter verification is approaching",
-    "meter_verification_message": "#{serial_number}, Acct.No. #{account_id}: verification on {verification_date}"
+    "meter_verification_message": "#{serial_number}, Acct.No. #{account_id}: verification on {date_state_verification}"
   },
   "config": {
     "step": {
@@ -31,7 +31,7 @@
       }
     },
     "error": {
-      "cannot_connect": "Unable to connect to ZKHNSO",
+      "cannot_connect": "Unable to connect to NSKES",
       "invalid_auth": "Invalid authentication",
       "already_configured": "This username is already used by another NSKES entry",
       "unknown": "Unexpected error occurred"

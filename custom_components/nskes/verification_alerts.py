@@ -64,7 +64,7 @@ class MeterVerificationAlerts:
             message = translations[f"{NOTIFICATION_KEY}_message"].format(
                 serial_number=attributes.get("serialNumber") or "",
                 account_id=sensor._account_id,
-                verification_date=date_state_verification.strftime("%d.%m.%Y"),
+                date_state_verification=date_state_verification.strftime("%d.%m.%Y"),
             )
             self.hass.bus.async_fire(
                 EVENT_METER_VERIFICATION_ALERT,

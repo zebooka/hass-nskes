@@ -100,7 +100,7 @@ class NSKESSensor(CoordinatorEntity, SensorEntity):
         account = (self._account or {})
         return DeviceInfo(
             identifiers={(DOMAIN, self._id_prefix)},
-            name=f"№{account.get('accountId', '')} {account.get('address', '')}".strip(),
+            name=f"№{account.get('accountId', '')} {account.get('accountAddress', '')}".strip(),
             manufacturer=account.get('company'),
             entry_type=DeviceEntryType.SERVICE,
         )

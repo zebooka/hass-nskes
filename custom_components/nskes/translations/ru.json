@@ -1,7 +1,7 @@
 {
   "common": {
     "meter_verification_title": "Приближается поверка счётчика",
-    "meter_verification_message": "№{serial_number}, ЛС: №{account_id}: поверка {verification_date}"
+    "meter_verification_message": "№{serial_number}, ЛС: №{account_id}: поверка {date_state_verification}"
   },
   "config": {
     "step": {
