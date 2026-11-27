@@ -132,7 +132,10 @@ class NSKESCompanySensor(NSKESSensor):
         a = account.copy()
         a.pop("meters", None)
 
-        return a
+        return {
+            "name": self.name if self.platform else self._attr_translation_key,
+            **a,
+        }
 
 class NSKESMeterSensor(NSKESSensor):
     _attr_state_class = SensorStateClass.TOTAL
@@ -175,8 +178,8 @@ class NSKESMeterSensor(NSKESSensor):
 
     @property
     def icon(self) -> str:
-        if (self._meter or {}).get("stateStatus", False) != METER_STATE_STATUS_WORKING:
-            "mdi:circle-off-outline"
+        if (self._meter or {}).get("stateStatus") != METER_STATE_STATUS_WORKING:
+            return "mdi:circle-off-outline"
         return "mdi:meter-electric" if (self._meter or {}).get("canEnterMeterReadings", True) else "mdi:meter-electric-outline"
 
     @property
@@ -189,4 +192,7 @@ class NSKESMeterSensor(NSKESSensor):
         if meter is None:
             return {}
 
-        return meter
+        return {
+            "name": self.name if self.platform else self._attr_translation_key,
+            **meter,
+        }

@@ -25,7 +25,7 @@ def test_meter_sensor_values_and_live_updates():
     assert sensor.native_value == 1234
     assert sensor.native_unit_of_measurement == UnitOfEnergy.KILO_WATT_HOUR
     assert sensor.entity_registry_enabled_default is True
-    assert sensor.extra_state_attributes["serialNumber"] == "123"
+    assert sensor.extra_state_attributes == {"name": "meter_phase1", **meter}
     assert sensor.icon == "mdi:meter-electric"
     account["meters"]["123"] = {**meter, "meterReading": 1300, "canEnterMeterReadings": False}
     assert sensor.native_value == 1300
@@ -48,12 +48,29 @@ def test_non_working_meter_disabled_by_default():
     assert NSKESMeterSensor(coordinator, meter, "1_2").entity_registry_enabled_default is False
 
 
+@pytest.mark.parametrize("can_enter", [True, False])
+def test_meter_icon_changes_when_meter_breaks_and_recovers(can_enter):
+    coordinator, meter, account = make_coordinator()
+    meter["canEnterMeterReadings"] = can_enter
+    sensor = NSKESMeterSensor(coordinator, meter, "1_2")
+    working_icon = "mdi:meter-electric" if can_enter else "mdi:meter-electric-outline"
+
+    assert sensor.icon == working_icon
+    account["meters"]["123"] = {**meter, "stateStatus": "broken"}
+    assert sensor.icon == "mdi:circle-off-outline"
+    account["meters"]["123"] = {**meter, "stateStatus": "working"}
+    assert sensor.icon == working_icon
+
+
 def test_company_sensor_attributes_do_not_contain_meters():
     coordinator, _, account = make_coordinator()
     sensor = NSKESCompanySensor(coordinator, "1_2")
     assert sensor.native_value == "Supplier"
     assert sensor.unique_id == "entry_account_1_2_company"
-    assert sensor.extra_state_attributes == {key: value for key, value in account.items() if key != "meters"}
+    assert sensor.extra_state_attributes == {
+        "name": "company",
+        **{key: value for key, value in account.items() if key != "meters"},
+    }
     assert sensor.device_info["identifiers"] == {("nskes", "entry_account_1_2")}
     assert "meters" in account
 
