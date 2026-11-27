@@ -10,17 +10,17 @@
 [![Sponsor on Cloudtips](https://img.shields.io/badge/donate-cloudtips-FFDD2D.svg)](https://pay.cloudtips.ru/p/34ce579c)
 [![Русский язык](https://img.shields.io/badge/Russian%20language-ДА-red)](https://en.wikipedia.org/wiki/Alexander_Pushkin)
 
-<img src="https://github.com/zebooka/hass-nskes/blob/master/custom_components/nskes/brand/logo@2x.png?raw=true" alt="NSKES" width="128"/>
+<img src="https://github.com/zebooka/hass-nskes/blob/master/custom_components/nskes/brand/logo@2x.png?raw=true" alt="NSKES" width="512"/>
 
 An integration for the NSKES (Novosibirskenergosbyt) housing and utility service in Home Assistant. It provides meter information for electricity provider in Novosibirsk.
 
 ## Installation
 
-### HACS
+### Marketplace or HACS (recommended)
 
 [![Open your Home Assistant instance and show the repository in the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=zebooka&repository=hass-nskes&category=integration)
 
-1. Open **HACS** in Home Assistant and search for **Новосибирскэнергосбыт** (or use the button above).
+1. Open Settings → **Marketplace** (for Home Assistant 2026.11+) or **HACS** and search for **Новосибирскэнергосбыт** (or use the button above).
 2. Open **Новосибирскэнергосбыт**, select **Download**, and confirm the action.
 3. Restart Home Assistant, then continue with [Configuration](#configuration).
 
