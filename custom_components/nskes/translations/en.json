@@ -1,0 +1,61 @@
+{
+  "common": {
+    "meter_verification_title": "Meter verification is approaching",
+    "meter_verification_message": "#{serial_number}, Acct.No. #{account_id}: verification on {verification_date}"
+  },
+  "config": {
+    "step": {
+      "user": {
+        "title": "NSKES Configuration",
+        "description": "Enter your NSKES credentials",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
+      },
+      "reconfigure": {
+        "title": "Configure NSKES connection",
+        "description": "Enter credentials for this account. The password must be entered again.",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reconnect NSKES",
+        "description": "Update the credentials for {name}",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Unable to connect to ZKHNSO",
+      "invalid_auth": "Invalid authentication",
+      "already_configured": "This username is already used by another NSKES entry",
+      "unknown": "Unexpected error occurred"
+    },
+    "abort": {
+      "already_configured": "NSKES is already configured",
+      "reauth_successful": "NSKES credentials were updated",
+      "reconfigure_successful": "NSKES settings were updated"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "meter": {
+        "name": "Meter №{serial_number}"
+      },
+      "meter_phase1": {
+        "name": "Meter №{serial_number}"
+      },
+      "meter_phase3": {
+        "name": "Meter three-phase №{serial_number}"
+      },
+      "company": {
+        "name": "Service provider"
+      }
+    }
+  }
+}

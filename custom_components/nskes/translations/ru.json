@@ -1,0 +1,61 @@
+{
+  "common": {
+    "meter_verification_title": "Приближается поверка счётчика",
+    "meter_verification_message": "№{serial_number}, ЛС: №{account_id}: поверка {verification_date}"
+  },
+  "config": {
+    "step": {
+      "user": {
+        "title": "Новосибирскэнергосбыт Конфигурация",
+        "description": "Введите реквизиты для входа в Новосибирскэнергосбыт",
+        "data": {
+          "username": "Имя пользователя",
+          "password": "Пароль"
+        }
+      },
+      "reconfigure": {
+        "title": "Настройка подключения Новосибирскэнергосбыт",
+        "description": "Введите учётные данные для этого лицевого счёта. Пароль необходимо ввести заново.",
+        "data": {
+          "username": "Имя пользователя",
+          "password": "Пароль"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Повторное подключение Новосибирскэнергосбыт",
+        "description": "Обновите учётные данные для {name}",
+        "data": {
+          "username": "Имя пользователя",
+          "password": "Пароль"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Ошибка соединения с Новосибирскэнергосбыт",
+      "invalid_auth": "Неуспешная аутентификация",
+      "already_configured": "Это имя пользователя уже используется в другой записи Новосибирскэнергосбыт",
+      "unknown": "Произошла непредвиденная ошибка"
+    },
+    "abort": {
+      "already_configured": "Интеграция Новосибирскэнергосбыт уже настроена",
+      "reauth_successful": "Учётные данные Новосибирскэнергосбыт обновлены",
+      "reconfigure_successful": "Настройки Новосибирскэнергосбыт обновлены"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "meter": {
+        "name": "Счётчик №{serial_number}"
+      },
+      "meter_phase1": {
+        "name": "Счётчик №{serial_number}"
+      },
+      "meter_phase3": {
+        "name": "Счётчик трёхфазный №{serial_number}"
+      },
+      "company": {
+        "name": "Поставщик услуг"
+      }
+    }
+  }
+}

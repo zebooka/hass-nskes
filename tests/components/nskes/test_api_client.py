@@ -1,0 +1,112 @@
+"""Tests for login verification and accounts retrieval."""
+import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from yarl import URL
+
+from custom_components.nskes.api_client import (
+    NSKESAPIAuthError,
+    NSKESAPIClient,
+    NSKESAPIConnectionError,
+)
+from custom_components.nskes.coordinator import NSKESDataUpdateCoordinator
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.update_coordinator import UpdateFailed
+
+
+def response(status=200, path="/debts/get-accounts/", data=None, text=""):
+    """Create an aiohttp response and its async context manager."""
+    result = MagicMock(status=status, url=URL(f"https://narod.nskes.ru{path}"))
+    result.json = AsyncMock(return_value=data)
+    result.text = AsyncMock(return_value=text)
+    context = MagicMock()
+    context.__aenter__ = AsyncMock(return_value=result)
+    context.__aexit__ = AsyncMock(return_value=None)
+    return context
+
+
+def test_accounts_request_uses_ajax_and_returns_json():
+    client = NSKESAPIClient("test@example.com", "password")
+    client.session = MagicMock()
+    data = {"items": [], "maximumAccountsCount": 5}
+    client.session.get.return_value = response(data=data)
+
+    assert asyncio.run(client.get_debts_accounts()) == data
+    args, kwargs = client.session.get.call_args
+    assert args[0] == "https://narod.nskes.ru/debts/get-accounts/"
+    assert kwargs["headers"]["X-Requested-With"] == "XMLHttpRequest"
+    assert "application/json" in kwargs["headers"]["Accept"]
+
+
+@pytest.mark.parametrize("status,path", [(401, "/debts/get-accounts/"), (403, "/debts/get-accounts/"), (200, "/login/")])
+def test_accounts_request_detects_lost_session(status, path):
+    client = NSKESAPIClient("test@example.com", "password")
+    client.session = MagicMock()
+    client.session.get.return_value = response(status=status, path=path)
+
+    with pytest.raises(NSKESAPIAuthError):
+        asyncio.run(client.get_debts_accounts())
+
+
+@pytest.mark.parametrize("status,data", [(400, None), (200, {"error": "unexpected"}), (200, [])])
+def test_accounts_request_rejects_error_or_invalid_json_shape(status, data):
+    client = NSKESAPIClient("test@example.com", "password")
+    client.session = MagicMock()
+    client.session.get.return_value = response(status=status, data=data)
+
+    with pytest.raises(NSKESAPIConnectionError):
+        asyncio.run(client.get_debts_accounts())
+
+
+@pytest.mark.parametrize("verification,result", [(None, True), (NSKESAPIAuthError(), False)])
+def test_login_requires_verified_session(verification, result):
+    client = NSKESAPIClient("test@example.com", "password")
+    client.csrf_token = "token"
+    client.session = MagicMock()
+    client.session.post.return_value = response(path="/", text="<html>response</html>")
+    client.get_debts_accounts = AsyncMock(side_effect=verification, return_value={"items": []})
+
+    assert asyncio.run(client.login()) is result
+    client.get_debts_accounts.assert_awaited_once()
+
+
+def test_login_does_not_accept_unexpected_accounts_error():
+    client = NSKESAPIClient("test@example.com", "password")
+    client.csrf_token = "token"
+    client.session = MagicMock()
+    client.session.post.return_value = response(path="/", text="<html>response</html>")
+    client.get_debts_accounts = AsyncMock(side_effect=NSKESAPIConnectionError("invalid response"))
+
+    with pytest.raises(NSKESAPIConnectionError):
+        asyncio.run(client.login())
+
+
+def test_login_form_is_rejected_without_accounts_request():
+    client = NSKESAPIClient("test@example.com", "password")
+    client.csrf_token = "token"
+    client.session = MagicMock()
+    client.session.post.return_value = response(path="/login/", text='<form class="auth-form"></form>')
+    client.get_debts_accounts = AsyncMock()
+
+    assert asyncio.run(client.login()) is False
+    client.get_debts_accounts.assert_not_awaited()
+
+
+@pytest.mark.parametrize("error,expected", [
+    (NSKESAPIConnectionError("HTTP 400"), UpdateFailed),
+    (NSKESAPIAuthError("session expired"), ConfigEntryAuthFailed),
+])
+def test_coordinator_translates_accounts_errors(error, expected):
+    mock_client = MagicMock()
+    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+    mock_client.__aexit__ = AsyncMock(return_value=None)
+    mock_client.preflight = AsyncMock(return_value={"token": "value"})
+    mock_client.login = AsyncMock(return_value=True)
+    mock_client.get_debts_accounts = AsyncMock(side_effect=error)
+    coordinator = SimpleNamespace(entry=SimpleNamespace(data={"username": "user", "password": "password"}))
+
+    with patch("custom_components.nskes.coordinator.NSKESAPIClient", return_value=mock_client):
+        with pytest.raises(expected):
+            asyncio.run(NSKESDataUpdateCoordinator._async_update_data(coordinator))

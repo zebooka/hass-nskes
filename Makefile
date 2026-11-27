@@ -42,7 +42,7 @@ logo: ## Generate PNG logo assets from SVG (requires ImageMagick)
 	test `uname` = 'Darwin' && /Applications/ImageOptim.app/Contents/MacOS/ImageOptim custom_components/nskes/brand/icon.png custom_components/nskes/brand/icon@2x.png custom_components/nskes/brand/logo.png custom_components/nskes/brand/logo@2x.png || true
 
 test: ## Run integration tests in the Home Assistant Docker image
-	docker exec $(HASS) python -m pytest -p no:cacheprovider /tests
+	docker exec $(HASS) python -m pytest --color=yes -p no:cacheprovider /tests
 
 version: ## Release current changelog: make version X.Y.Z
 	@test -n "$(VERSION)" || (echo "Usage: make version X.Y.Z"; exit 1)

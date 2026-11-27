@@ -1,0 +1,34 @@
+"""Diagnostics support for NSKES."""
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.redact import async_redact_data
+
+from .const import CONF_PASSWORD, CONF_USERNAME, COOKIE_ADV_LK, COOKIE_CSRF_LK, FORM_CSRF_TOKEN_FIELD
+
+TO_REDACT = {
+    CONF_PASSWORD,
+    CONF_USERNAME,
+    COOKIE_ADV_LK,
+    COOKIE_CSRF_LK,
+    FORM_CSRF_TOKEN_FIELD,
+}
+
+
+async def async_get_config_entry_diagnostics(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> dict[str, Any]:
+    """Return diagnostics with account and session secrets removed."""
+    return async_redact_data(
+        {
+            "entry": {
+                "data": dict(entry.data),
+                "options": dict(entry.options),
+                "version": entry.version,
+            }
+        },
+        TO_REDACT,
+    )
