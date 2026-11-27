@@ -175,8 +175,8 @@ class NSKESMeterSensor(NSKESSensor):
 
     @property
     def icon(self) -> str:
-        # if (self._meter or {}).get("is_archived", False):
-        #     "mdi:circle-off-outline"
+        if (self._meter or {}).get("stateStatus", False) != METER_STATE_STATUS_WORKING:
+            "mdi:circle-off-outline"
         return "mdi:meter-electric" if (self._meter or {}).get("canEnterMeterReadings", True) else "mdi:meter-electric-outline"
 
     @property
