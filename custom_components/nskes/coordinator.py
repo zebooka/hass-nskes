@@ -75,9 +75,10 @@ class NSKESDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             "enterUrl": meter.get("enterUrl"),
                             "phase": meter.get("phase"),
                             "dateStateVerification": self._parse_date(meter.get("dateStateVerification")),
-                            "currentPeriod": meter.get("currentPeriod"),
+                            "currentPeriod": meter.get("currentPeriod") or meter.get("currentPreiod"),
                             "eventNoTechipu": meter.get("eventNoTechipu"),
                         }
+                        meters[meter["serialNumber"]].pop("currentPreiod", None)
 
                     accounts[key] = {
                         "accountId": account["id"],
