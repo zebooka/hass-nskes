@@ -20,7 +20,7 @@ An integration for the NSKES (Novosibirskenergosbyt) housing and utility service
 
 [![Open your Home Assistant instance and show the repository in the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=zebooka&repository=hass-nskes&category=integration)
 
-1. Open Settings → **Marketplace** (for Home Assistant 2026.11+) or **HACS** and search for **Новосибирскэнергосбыт** (or use the button above).
+1. Open **Settings → Marketplace** (for Home Assistant 2026.11+) or **HACS** and search for **Новосибирскэнергосбыт** (or use the button above).
 2. Open **Новосибирскэнергосбыт**, select **Download**, and confirm the action.
 3. Restart Home Assistant, then continue with [Configuration](#configuration).
 
