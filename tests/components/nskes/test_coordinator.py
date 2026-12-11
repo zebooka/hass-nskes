@@ -44,9 +44,12 @@ def test_accounts_and_contracts_are_transformed_independently():
     result = update(client)["accounts"]
     assert set(result) == {"1_10", "1_11"}
     account = result["1_10"]
-    assert (account["accountId"], account["contractId"], account["accountAddress"], account["debtAmount"]) == ("1", "10", "Street", 42)
-    assert account["meters"]["abc"]["dateMeterReading"] == "2026-11-02"
-    assert account["meters"]["abc"]["dateStateVerification"] == "2039-06-26"
+    assert (account["account_id"], account["contract_id"], account["account_address"], account["debt_amount"]) == ("1", "10", "Street", 42)
+    assert account["meters"]["abc"]["serial_number"] == "abc"
+    assert account["meters"]["abc"]["meter_reading"] == 100
+    assert account["meters"]["abc"]["state_status"] == "working"
+    assert account["meters"]["abc"]["date_meter_reading"] == "2026-11-02"
+    assert account["meters"]["abc"]["date_state_verification"] == "2039-06-26"
     assert account["meters"]["abc"]["extra"] == "preserved"
     assert result["1_11"]["meters"] == {}
     client.__aexit__.assert_awaited_once()

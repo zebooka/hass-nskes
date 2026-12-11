@@ -41,11 +41,11 @@ class MeterVerificationAlerts:
         """Send an alert if this active meter is due within 30 days or overdue."""
         async with self._lock:
             attributes = sensor.extra_state_attributes
-            if not attributes or attributes.get("stateStatus") != METER_STATE_STATUS_WORKING:
+            if not attributes or attributes.get("state_status") != METER_STATE_STATUS_WORKING:
                 return
 
             try:
-                date_state_verification = date.fromisoformat(attributes["dateStateVerification"])
+                date_state_verification = date.fromisoformat(attributes["date_state_verification"])
             except (KeyError, TypeError, ValueError):
                 return
 
@@ -62,7 +62,7 @@ class MeterVerificationAlerts:
             )
             title = translations[f"{NOTIFICATION_KEY}_title"]
             message = translations[f"{NOTIFICATION_KEY}_message"].format(
-                serial_number=attributes.get("serialNumber") or "",
+                serial_number=attributes.get("serial_number") or "",
                 account_id=sensor._account_id,
                 date_state_verification=date_state_verification.strftime("%d.%m.%Y"),
             )
@@ -73,7 +73,7 @@ class MeterVerificationAlerts:
                     "entity_id": sensor.entity_id,
                     "account_id": sensor._account_id,
                     "contract_id": sensor._contract_id,
-                    "serial_number": attributes.get("serialNumber"),
+                    "serial_number": attributes.get("serial_number"),
                     "date_state_verification": date_state_verification.isoformat(),
                     "days_left": days_left,
                 },

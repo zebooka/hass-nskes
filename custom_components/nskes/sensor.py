@@ -47,9 +47,9 @@ async def async_setup_entry(
 
             if isinstance(meters := account.get("meters"), dict):
                 for meter in meters.values():
-                    if not isinstance(meter, dict) or "serialNumber" not in meter:
+                    if not isinstance(meter, dict) or "serial_number" not in meter:
                         continue
-                    identity = (account_key, "meters", meter["serialNumber"])
+                    identity = (account_key, "meters", meter["serial_number"])
                     if identity not in known:
                         entities.append(NSKESMeterSensor(coordinator, meter, account_key))
                         known.add(identity)
@@ -85,11 +85,11 @@ class NSKESSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def _account_id(self) -> str | None:
-        return (self._account or {}).get("accountId")
+        return (self._account or {}).get("account_id")
 
     @property
     def _contract_id(self) -> str | None:
-        return (self._account or {}).get("contractId")
+        return (self._account or {}).get("contract_id")
 
     @property
     def _id_prefix(self) -> str:
@@ -100,7 +100,7 @@ class NSKESSensor(CoordinatorEntity, SensorEntity):
         account = (self._account or {})
         return DeviceInfo(
             identifiers={(DOMAIN, self._id_prefix)},
-            name=f"№{account.get('accountId', '')} {account.get('accountAddress', '')}".strip(),
+            name=f"№{account.get('account_id', '')} {account.get('account_address', '')}".strip(),
             manufacturer=account.get('company'),
             entry_type=DeviceEntryType.SERVICE,
         )
@@ -147,13 +147,13 @@ class NSKESMeterSensor(NSKESSensor):
         account_key: str,
     ) -> None:
         super().__init__(coordinator, account_key)
-        self._serial_number = str(meter["serialNumber"])
+        self._serial_number = str(meter["serial_number"])
         self._attr_unique_id = f"{self._id_prefix}_meter_{self._serial_number}"
         self._attr_translation_key = ("meter_phase3" if meter.get("phase") == 3 else "meter_phase1") if meter.get("phase") else "meter"
         self._attr_translation_placeholders = {
             "serial_number": str(self._serial_number),
         }
-        self._attr_entity_registry_enabled_default = meter.get("stateStatus") == METER_STATE_STATUS_WORKING
+        self._attr_entity_registry_enabled_default = meter.get("state_status") == METER_STATE_STATUS_WORKING
         self._attr_device_class = SensorDeviceClass.ENERGY
         if meter.get("unit") in ELECTRIC_UNITS:
             self._attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
@@ -178,13 +178,13 @@ class NSKESMeterSensor(NSKESSensor):
 
     @property
     def icon(self) -> str:
-        if (self._meter or {}).get("stateStatus") != METER_STATE_STATUS_WORKING:
+        if (self._meter or {}).get("state_status") != METER_STATE_STATUS_WORKING:
             return "mdi:circle-off-outline"
-        return "mdi:meter-electric" if (self._meter or {}).get("canEnterMeterReadings", True) else "mdi:meter-electric-outline"
+        return "mdi:meter-electric" if (self._meter or {}).get("can_enter_meter_readings", True) else "mdi:meter-electric-outline"
 
     @property
     def native_value(self) -> float | None:
-        return (self._meter or {}).get("meterReading")
+        return (self._meter or {}).get("meter_reading")
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

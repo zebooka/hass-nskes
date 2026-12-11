@@ -22,7 +22,7 @@ def make_alerts():
 def meter(date="2026-12-20", state="working"):
     return SimpleNamespace(
         unique_id="meter-123", entity_id="sensor.meter_123", _account_id="1", _contract_id="2",
-        extra_state_attributes={"serialNumber": "123", "dateStateVerification": date, "stateStatus": state},
+        extra_state_attributes={"serial_number": "123", "date_state_verification": date, "state_status": state},
     )
 
 

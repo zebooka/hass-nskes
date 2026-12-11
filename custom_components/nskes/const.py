@@ -6,6 +6,7 @@ DOMAIN = "nskes"
 API_BASE_URL = "https://narod.nskes.ru/"
 API_URL_LOGIN = "login/"
 API_URL_DEBTS_ACCOUNTS = "debts/get-accounts/"
+API_URL_POST_METER_READINGS = "debts/enter-meter-readings/"
 
 # cookies
 COOKIE_ADV_LK = "advanced-lk"

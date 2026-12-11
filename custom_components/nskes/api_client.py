@@ -12,7 +12,7 @@ from .const import (
     API_BASE_URL,
     API_URL_LOGIN,
     API_URL_DEBTS_ACCOUNTS,
-
+    API_URL_POST_METER_READINGS,
     FORM_CSRF_TOKEN_FIELD,
     FORM_TYPE_LOGIN_FIELD,
     FORM_TYPE_LOGIN_EMAIL,
@@ -192,6 +192,10 @@ class NSKESAPIClient:
             raise
         except Exception as err:
             raise NSKESAPIConnectionError("Failed to fetch accounts from NSKES") from err
+
+    async def post_meters_readings(self, contract_id: str, readings: list[dict[str, Any]]) -> dict[str, Any] | None:
+        # TODO: simulate flag
+        url = urljoin(API_BASE_URL, API_URL_POST_METER_READINGS)
 
     # async def post_meters(self, payload: dict[str, Any]) -> None:
     #     """Submit meter readings using the current authenticated session."""

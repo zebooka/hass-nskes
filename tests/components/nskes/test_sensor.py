@@ -10,8 +10,8 @@ from custom_components.nskes.sensor import NSKESCompanySensor, NSKESMeterSensor,
 
 
 def make_coordinator():
-    meter = {"serialNumber": "123", "meterReading": 1234, "stateStatus": "working", "phase": 1, "unit": "кВт*ч", "canEnterMeterReadings": True}
-    account = {"accountId": "1", "contractId": "2", "accountAddress": "Street", "company": "Supplier", "meters": {"123": meter}}
+    meter = {"serial_number": "123", "meter_reading": 1234, "state_status": "working", "phase": 1, "unit": "кВт*ч", "can_enter_meter_readings": True}
+    account = {"account_id": "1", "contract_id": "2", "account_address": "Street", "company": "Supplier", "meters": {"123": meter}}
     coordinator = MagicMock()
     coordinator.entry = SimpleNamespace(entry_id="entry")
     coordinator.data = {"accounts": {"1_2": account}}
@@ -27,7 +27,7 @@ def test_meter_sensor_values_and_live_updates():
     assert sensor.entity_registry_enabled_default is True
     assert sensor.extra_state_attributes == {"name": "meter_phase1", **meter}
     assert sensor.icon == "mdi:meter-electric"
-    account["meters"]["123"] = {**meter, "meterReading": 1300, "canEnterMeterReadings": False}
+    account["meters"]["123"] = {**meter, "meter_reading": 1300, "can_enter_meter_readings": False}
     assert sensor.native_value == 1300
     assert sensor.icon == "mdi:meter-electric-outline"
     del account["meters"]["123"]
@@ -44,21 +44,21 @@ def test_meter_phase_translation(phase, expected):
 
 def test_non_working_meter_disabled_by_default():
     coordinator, meter, _ = make_coordinator()
-    meter["stateStatus"] = "broken"
+    meter["state_status"] = "broken"
     assert NSKESMeterSensor(coordinator, meter, "1_2").entity_registry_enabled_default is False
 
 
 @pytest.mark.parametrize("can_enter", [True, False])
 def test_meter_icon_changes_when_meter_breaks_and_recovers(can_enter):
     coordinator, meter, account = make_coordinator()
-    meter["canEnterMeterReadings"] = can_enter
+    meter["can_enter_meter_readings"] = can_enter
     sensor = NSKESMeterSensor(coordinator, meter, "1_2")
     working_icon = "mdi:meter-electric" if can_enter else "mdi:meter-electric-outline"
 
     assert sensor.icon == working_icon
-    account["meters"]["123"] = {**meter, "stateStatus": "broken"}
+    account["meters"]["123"] = {**meter, "state_status": "broken"}
     assert sensor.icon == "mdi:circle-off-outline"
-    account["meters"]["123"] = {**meter, "stateStatus": "working"}
+    account["meters"]["123"] = {**meter, "state_status": "working"}
     assert sensor.icon == working_icon
 
 
@@ -92,7 +92,7 @@ def test_setup_adds_and_deduplicates_sensors_on_updates():
         listener = coordinator.async_add_listener.call_args.args[0]
         listener()
         assert add.call_count == 1
-        account["meters"]["456"] = {**meter, "serialNumber": "456"}
+        account["meters"]["456"] = {**meter, "serial_number": "456"}
         listener()
         assert add.call_count == 2
         assert len(add.call_args.args[0]) == 1
