@@ -44,7 +44,6 @@ class NSKESAPIClient:
         self.password = password
         self.session: aiohttp.ClientSession | None = None
         self.csrf_token: str | None = None
-        self.accounts: dict[str, str] = {}
 
     async def __aenter__(self) -> NSKESAPIClient:
         """Create an HTTP session and cookie jar isolated to this client."""
@@ -108,7 +107,6 @@ class NSKESAPIClient:
         _LOGGER.debug("%s response: status=%d, url=%s", page_name, response.status, response.url)
 
     async def login(self) -> bool:
-        """Log in and verify the session using the accounts endpoint."""
         if not self.csrf_token:
             raise NSKESAPIConnectionError("Preflight must be called before login")
 
@@ -153,10 +151,6 @@ class NSKESAPIClient:
                     )
                     return False
 
-            try:
-                await self.get_debts_accounts()
-            except NSKESAPIAuthError:
-                return False
             _LOGGER.debug("Login response accepted and session verified")
             return True
 
@@ -193,7 +187,11 @@ class NSKESAPIClient:
         except Exception as err:
             raise NSKESAPIConnectionError("Failed to fetch accounts from NSKES") from err
 
-    async def post_meters_readings(self, contract_id: str, readings: list[dict[str, Any]]) -> dict[str, Any] | None:
+    async def get_meters_readings(self, contract_id: str) -> dict[str, Any] | None:
+        # TODO
+        url = urljoin(API_BASE_URL, API_URL_POST_METER_READINGS)
+
+    async def post_meters_readings(self, contract_id: str, readings: list[dict[str, Any]], remember: bool) -> dict[str, Any] | None:
         # TODO: simulate flag
         url = urljoin(API_BASE_URL, API_URL_POST_METER_READINGS)
 

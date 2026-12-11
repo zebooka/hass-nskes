@@ -1,7 +1,8 @@
-"""Tests for login verification and accounts retrieval."""
+"""Tests for login and accounts retrieval."""
 import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
+from urllib.parse import parse_qs
 
 import pytest
 from yarl import URL
@@ -60,27 +61,35 @@ def test_accounts_request_rejects_error_or_invalid_json_shape(status, data):
         asyncio.run(client.get_debts_accounts())
 
 
-@pytest.mark.parametrize("verification,result", [(None, True), (NSKESAPIAuthError(), False)])
-def test_login_requires_verified_session(verification, result):
-    client = NSKESAPIClient("test@example.com", "password")
+@pytest.mark.parametrize("username,login_type", [("test@example.com", "email"), ("+71234567890", "phone")])
+def test_login_accepts_response_without_fetching_accounts(username, login_type):
+    client = NSKESAPIClient(username, "password")
     client.csrf_token = "token"
     client.session = MagicMock()
     client.session.post.return_value = response(path="/", text="<html>response</html>")
-    client.get_debts_accounts = AsyncMock(side_effect=verification, return_value={"items": []})
+    client.get_debts_accounts = AsyncMock()
 
-    assert asyncio.run(client.login()) is result
-    client.get_debts_accounts.assert_awaited_once()
+    assert asyncio.run(client.login()) is True
+    client.get_debts_accounts.assert_not_awaited()
+    client.session.get.assert_not_called()
+    args, kwargs = client.session.post.call_args
+    assert args[0] == "https://narod.nskes.ru/login/"
+    assert parse_qs(kwargs["data"]) == {
+        "_csrf-lk": ["token"], "type_login": [login_type],
+        "Login[login]": [username], "Login[password]": ["password"],
+    }
 
 
-def test_login_does_not_accept_unexpected_accounts_error():
+def test_login_raises_on_http_error_without_fetching_accounts():
     client = NSKESAPIClient("test@example.com", "password")
     client.csrf_token = "token"
     client.session = MagicMock()
-    client.session.post.return_value = response(path="/", text="<html>response</html>")
-    client.get_debts_accounts = AsyncMock(side_effect=NSKESAPIConnectionError("invalid response"))
+    client.session.post.return_value = response(status=500, path="/login/")
+    client.get_debts_accounts = AsyncMock()
 
-    with pytest.raises(NSKESAPIConnectionError):
+    with pytest.raises(NSKESAPIConnectionError, match="HTTP status 500"):
         asyncio.run(client.login())
+    client.get_debts_accounts.assert_not_awaited()
 
 
 def test_login_form_is_rejected_without_accounts_request():

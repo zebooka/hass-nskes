@@ -50,7 +50,8 @@ def test_accounts_and_contracts_are_transformed_independently():
     assert account["meters"]["abc"]["state_status"] == "working"
     assert account["meters"]["abc"]["date_meter_reading"] == "2026-11-02"
     assert account["meters"]["abc"]["date_state_verification"] == "2039-06-26"
-    assert account["meters"]["abc"]["extra"] == "preserved"
+    assert "extra" not in account["meters"]["abc"]
+    assert "serialNumber" not in account["meters"]["abc"]
     assert result["1_11"]["meters"] == {}
     client.__aexit__.assert_awaited_once()
 

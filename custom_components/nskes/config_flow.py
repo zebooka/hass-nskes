@@ -64,8 +64,7 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
 
     return {
         "title": username,
-        "username": username,
-        "accounts": client.accounts,
+        "username": username
     }
 
 

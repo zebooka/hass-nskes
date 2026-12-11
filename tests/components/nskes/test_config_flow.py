@@ -17,7 +17,6 @@ def make_client(preflight=True, login=True):
     client.__aexit__ = AsyncMock(return_value=None)
     client.preflight = AsyncMock(return_value=preflight)
     client.login = AsyncMock(return_value=login)
-    client.accounts = {"1": "Account"}
     return client
 
 
@@ -26,7 +25,7 @@ def test_validate_input_normalizes_username_and_closes_session():
     with patch("custom_components.nskes.config_flow.NSKESAPIClient", return_value=client) as factory:
         result = asyncio.run(validate_input(None, {"username": "  User@example.com ", "password": "secret"}))
     factory.assert_called_once_with("User@example.com", "secret")
-    assert result == {"title": "User@example.com", "username": "User@example.com", "accounts": {"1": "Account"}}
+    assert result == {"title": "User@example.com", "username": "User@example.com"}
     client.__aexit__.assert_awaited_once()
 
 

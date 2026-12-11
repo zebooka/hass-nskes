@@ -51,9 +51,7 @@ class MeterSubmission:
                 if account_id not in client.accounts:
                     _LOGGER.error("Account %s is no longer available for meter submission", account_id)
                     return
-                if client.current_account_id != account_id:
-                    await client.change_account(account_id)
-                meters = await client.get_active_meters()
+                meters = await client.get_debts_accounts()
                 if meters is None:
                     _LOGGER.error("Unable to fetch active meters for account %s", account_id)
                     return

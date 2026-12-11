@@ -62,7 +62,6 @@ class NSKESDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     meters = {}
                     for meter in contract["meterDevices"]:
                         meters[meter["serialNumber"]] = {
-                            **meter,
                             "serial_number": meter["serialNumber"],
                             "state_status": meter.get("stateStatus"),
                             "calculate_method": meter.get("calculateMethod"),
@@ -78,7 +77,6 @@ class NSKESDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             "current_period": meter.get("currentPeriod") or meter.get("currentPreiod"),
                             "event_no_techipu": meter.get("eventNoTechipu"),
                         }
-                        meters[meter["serialNumber"]].pop("currentPreiod", None)
 
                     accounts[key] = {
                         "account_id": account["id"],
