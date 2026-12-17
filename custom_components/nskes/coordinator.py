@@ -57,8 +57,8 @@ class NSKESDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
             accounts = {}
             for account in debts_accounts.get("items", []):
+                contracts = {}
                 for contract in account["contracts"]:
-                    key = f"{account['id']}_{contract['id']}"
                     meters = {}
                     for meter in contract["meterDevices"]:
                         meters[meter["serialNumber"]] = {
@@ -77,12 +77,8 @@ class NSKESDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             "current_period": meter.get("currentPeriod") or meter.get("currentPreiod"),
                             "event_no_techipu": meter.get("eventNoTechipu"),
                         }
-
-                    accounts[key] = {
-                        "account_id": account["id"],
-                        "account_address": account.get("address"),
-                        "account_status": account.get("status"),
-                        "contract_id": contract["id"],
+                    contracts[contract["id"]] = {
+                        "id": contract["id"],
                         "abonent_id": contract.get("abonentId"),
                         "prod_type": contract.get("prodType"),
                         "prod_name": contract.get("prodName"),
@@ -93,6 +89,13 @@ class NSKESDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         "is_closed": contract.get("isClosed"),
                         "meters": meters,
                     }
+
+                accounts[account["id"]] = {
+                    "id": account["id"],
+                    "address": account.get("address"),
+                    "status": account.get("status"),
+                    "contracts": contracts,
+                }
 
         return {"accounts": accounts}
 

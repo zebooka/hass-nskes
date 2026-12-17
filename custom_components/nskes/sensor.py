@@ -30,33 +30,34 @@ async def async_setup_entry(
 ) -> None:
     coordinator: NSKESDataUpdateCoordinator = entry.runtime_data
 
-    known: set[tuple[str, str, str]] = set()
+    known: set[tuple[str, str, str, str]] = set()
 
     device_registry = async_get_device_registry(hass)
 
     def add_new_sensors() -> None:
         accounts = coordinator.data.get("accounts", {}) if isinstance(coordinator.data, dict) else {}
         entities = []
-        for account_key, account in accounts.items():
-            device = device_registry.async_get_device(
-                identifiers={(DOMAIN, f"{entry.entry_id}_account_{account_key}")}
-            )
-            company = account.get("company")
-            if device is not None and company is not None and device.manufacturer != company:
-                device_registry.async_update_device(device.id, manufacturer=company)
+        for account_id, account in accounts.items():
+            for contract_id, contract in account["contracts"].items():
+                device = device_registry.async_get_device(
+                    identifiers={(DOMAIN, f"{entry.entry_id}_account_{account_id}_{contract_id}")}
+                )
+                company = contract.get("company")
+                if device is not None and company is not None and device.manufacturer != company:
+                    device_registry.async_update_device(device.id, manufacturer=company)
 
-            if isinstance(meters := account.get("meters"), dict):
-                for meter in meters.values():
-                    if not isinstance(meter, dict) or "serial_number" not in meter:
-                        continue
-                    identity = (account_key, "meters", meter["serial_number"])
-                    if identity not in known:
-                        entities.append(NSKESMeterSensor(coordinator, meter, account_key))
-                        known.add(identity)
+                if isinstance(meters := contract.get("meters"), dict):
+                    for meter in meters.values():
+                        if not isinstance(meter, dict) or "serial_number" not in meter:
+                            continue
+                        identity = (account_id, contract_id, "meters", meter["serial_number"])
+                        if identity not in known:
+                            entities.append(NSKESMeterSensor(coordinator, meter, account_id, contract_id))
+                            known.add(identity)
 
-            if (account_key, "company", "") not in known:
-                entities.append(NSKESCompanySensor(coordinator, account_key))
-                known.add((account_key, "company", ""))
+                if (account_id, contract_id, "company", "") not in known:
+                    entities.append(NSKESCompanySensor(coordinator, account_id, contract_id))
+                    known.add((account_id, contract_id, "company", ""))
         if entities:
             async_add_entities(entities, update_before_add=False)
 
@@ -71,37 +72,37 @@ class NSKESSensor(CoordinatorEntity, SensorEntity):
     def __init__(
             self,
             coordinator: NSKESDataUpdateCoordinator,
-            account_key: str,
+            account_id: str,
+            contract_id: str,
     ) -> None:
         super().__init__(coordinator)
-        self._account_key = account_key
+        self._account_id = account_id
+        self._contract_id = contract_id
 
     @property
     def _account(self) -> dict | None:
         if not self.coordinator.data:
             return None
 
-        return self.coordinator.data.get("accounts", {}).get(self._account_key, {}) or None
+        return self.coordinator.data.get("accounts", {}).get(self._account_id, {}) or None
 
     @property
-    def _account_id(self) -> str | None:
-        return (self._account or {}).get("account_id")
-
-    @property
-    def _contract_id(self) -> str | None:
-        return (self._account or {}).get("contract_id")
+    def _contract(self) -> dict | None:
+        account = self._account
+        return account.get("contracts", {}).get(self._contract_id) if isinstance(account, dict) else None
 
     @property
     def _id_prefix(self) -> str:
-        return f"{self.coordinator.entry.entry_id}_account_{self._account_key}"
+        return f"{self.coordinator.entry.entry_id}_account_{self._account_id}_{self._contract_id}"
 
     @property
     def device_info(self) -> DeviceInfo:
         account = (self._account or {})
+        contract = (self._contract or {})
         return DeviceInfo(
             identifiers={(DOMAIN, self._id_prefix)},
-            name=f"№{account.get('account_id', '')} {account.get('account_address', '')}".strip(),
-            manufacturer=account.get('company'),
+            name=f"№{account.get('id', '')} {account.get('address', '')}".strip(),
+            manufacturer=contract.get('company'),
             entry_type=DeviceEntryType.SERVICE,
         )
 
@@ -113,28 +114,35 @@ class NSKESCompanySensor(NSKESSensor):
     def __init__(
             self,
             coordinator: NSKESDataUpdateCoordinator,
-            account_key: str,
+            account_id: str,
+            contract_id: str,
     ) -> None:
-        super().__init__(coordinator, account_key)
+        self._account_id = account_id
+        self._contract_id = contract_id
+        super().__init__(coordinator, account_id, contract_id)
         self._attr_unique_id = f"{self._id_prefix}_company"
 
 
     @property
     def native_value(self) -> str | None:
-        return (self._account or {}).get("company")
+        return (self._contract or {}).get("company")
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         account = self._account
-        if account is None:
+        contract = self._contract
+        if account is None or contract is None:
             return {}
 
         a = account.copy()
-        a.pop("meters", None)
+        a.pop("contracts", None)
+        c = contract.copy()
+        c.pop("meters", None)
 
         return {
             "name": self.name if self.platform else self._attr_translation_key,
-            **a,
+            **{f"account_{key}": value for key, value in a.items()},
+            **{f"contract_{key}": value for key, value in c.items()},
         }
 
 class NSKESMeterSensor(NSKESSensor):
@@ -144,9 +152,10 @@ class NSKESMeterSensor(NSKESSensor):
         self,
         coordinator: NSKESDataUpdateCoordinator,
         meter: dict,
-        account_key: str,
+        account_id: str,
+        contract_id: str,
     ) -> None:
-        super().__init__(coordinator, account_key)
+        super().__init__(coordinator, account_id, contract_id)
         self._serial_number = str(meter["serial_number"])
         self._attr_unique_id = f"{self._id_prefix}_meter_{self._serial_number}"
         self._attr_translation_key = ("meter_phase3" if meter.get("phase") == 3 else "meter_phase1") if meter.get("phase") else "meter"
@@ -173,8 +182,8 @@ class NSKESMeterSensor(NSKESSensor):
 
     @property
     def _meter(self) -> dict | None:
-        account = self._account
-        return account.get("meters", {}).get(self._serial_number) if isinstance(account, dict) else None
+        contract = self._contract
+        return contract.get("meters", {}).get(self._serial_number) if isinstance(contract, dict) else None
 
     @property
     def icon(self) -> str:

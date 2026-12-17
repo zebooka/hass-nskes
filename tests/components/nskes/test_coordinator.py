@@ -42,17 +42,21 @@ def test_accounts_and_contracts_are_transformed_independently():
     ]}]}
     client = make_client(accounts)
     result = update(client)["accounts"]
-    assert set(result) == {"1_10", "1_11"}
-    account = result["1_10"]
-    assert (account["account_id"], account["contract_id"], account["account_address"], account["debt_amount"]) == ("1", "10", "Street", 42)
-    assert account["meters"]["abc"]["serial_number"] == "abc"
-    assert account["meters"]["abc"]["meter_reading"] == 100
-    assert account["meters"]["abc"]["state_status"] == "working"
-    assert account["meters"]["abc"]["date_meter_reading"] == "2026-11-02"
-    assert account["meters"]["abc"]["date_state_verification"] == "2039-06-26"
-    assert "extra" not in account["meters"]["abc"]
-    assert "serialNumber" not in account["meters"]["abc"]
-    assert result["1_11"]["meters"] == {}
+    assert set(result) == {"1"}
+    account = result["1"]
+    assert (account["id"], account["address"], account["status"]) == ("1", "Street", 3)
+    assert set(account["contracts"]) == {"10", "11"}
+    contract = account["contracts"]["10"]
+    assert (contract["id"], contract["company"], contract["debt_amount"]) == ("10", "Supplier", 42)
+    meter = contract["meters"]["abc"]
+    assert meter["serial_number"] == "abc"
+    assert meter["meter_reading"] == 100
+    assert meter["state_status"] == "working"
+    assert meter["date_meter_reading"] == "2026-11-02"
+    assert meter["date_state_verification"] == "2039-06-26"
+    assert "extra" not in meter
+    assert "serialNumber" not in meter
+    assert account["contracts"]["11"]["meters"] == {}
     client.__aexit__.assert_awaited_once()
 
 

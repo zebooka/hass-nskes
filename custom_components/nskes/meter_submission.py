@@ -36,6 +36,7 @@ class MeterSubmission:
             for entry_id, coordinator in self.coordinators.items()
             if account_id in (coordinator.data or {}).get("accounts", {})
         ]
+
         if not owners:
             _LOGGER.error("Account %s not found for meter submission", account_id)
             return
@@ -43,32 +44,34 @@ class MeterSubmission:
             _LOGGER.warning("Account %s belongs to multiple integration entries; submitting only for the first one", account_id)
 
         entry_id, coordinator = owners[0]
-        try:
-            async with NSKESAPIClient(coordinator.entry.data[CONF_USERNAME], coordinator.entry.data[CONF_PASSWORD]) as client:
-                if not await client.preflight() or not await client.login():
-                    _LOGGER.error("Unable to authenticate for meter submission to account %s", account_id)
-                    return
-                if account_id not in client.accounts:
-                    _LOGGER.error("Account %s is no longer available for meter submission", account_id)
-                    return
-                meters = await client.get_debts_accounts()
-                if meters is None:
-                    _LOGGER.error("Unable to fetch active meters for account %s", account_id)
-                    return
-                payload = self._prepare_payload(account_id, readings, meters)
-                if not payload or self.coordinators.get(entry_id) is not coordinator:
-                    _LOGGER.error("No meters to send or no coordinator for entry %s found", entry_id)
-                    return
-                await client.post_meters(payload)
-        except Exception:
-            _LOGGER.exception("Unable to submit meter readings for account %s", account_id)
-            return
 
-        if self.coordinators.get(entry_id) is coordinator:
-            try:
-                await coordinator.async_request_refresh()
-            except Exception:
-                _LOGGER.exception("Unable to refresh data after meter submission for account %s", account_id)
+
+        # try:
+        #     async with NSKESAPIClient(coordinator.entry.data[CONF_USERNAME], coordinator.entry.data[CONF_PASSWORD]) as client:
+        #         if not await client.preflight() or not await client.login():
+        #             _LOGGER.error("Unable to authenticate for meter submission to account %s", account_id)
+        #             return
+        #         if account_id not in client.accounts:
+        #             _LOGGER.error("Account %s is no longer available for meter submission", account_id)
+        #             return
+        #         meters = await client.get_debts_accounts()
+        #         if meters is None:
+        #             _LOGGER.error("Unable to fetch active meters for account %s", account_id)
+        #             return
+        #         payload = self._prepare_payload(account_id, readings, meters)
+        #         if not payload or self.coordinators.get(entry_id) is not coordinator:
+        #             _LOGGER.error("No meters to send or no coordinator for entry %s found", entry_id)
+        #             return
+        #         await client.post_meters(payload)
+        # except Exception:
+        #     _LOGGER.exception("Unable to submit meter readings for account %s", account_id)
+        #     return
+        #
+        # if self.coordinators.get(entry_id) is coordinator:
+        #     try:
+        #         await coordinator.async_request_refresh()
+        #     except Exception:
+        #         _LOGGER.exception("Unable to refresh data after meter submission for account %s", account_id)
 
     def _prepare_payload(
         self, account_id: str, readings: list[Any], meters: dict[str, Any]
