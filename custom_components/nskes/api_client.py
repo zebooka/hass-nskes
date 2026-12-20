@@ -12,7 +12,7 @@ from .const import (
     API_BASE_URL,
     API_URL_LOGIN,
     API_URL_DEBTS_ACCOUNTS,
-    API_URL_POST_METER_READINGS,
+    API_URL_METER_READINGS,
     FORM_CSRF_TOKEN_FIELD,
     FORM_TYPE_LOGIN_FIELD,
     FORM_TYPE_LOGIN_EMAIL,
@@ -106,6 +106,16 @@ class NSKESAPIClient:
     def _log_page_diagnostics(page_name: str, response: aiohttp.ClientResponse, html_content: str) -> None:
         _LOGGER.debug("%s response: status=%d, url=%s", page_name, response.status, response.url)
 
+    def _assert_authenticated(self, response: aiohttp.ClientResponse) -> None:
+        if response.status in (401, 403) or response.url.path.rstrip("/") == "/login":
+            raise NSKESAPIAuthError("NSKES session is not authenticated")
+
+    async def _assert_is_ok(self, response: aiohttp.ClientResponse, page_name: str, method: str = 'GET', status: int = 200) -> None:
+        if response.status != status:
+            text = await response.text()
+            _LOGGER.error("Failed to fetch %s: %s", page_name, text)
+            raise NSKESAPIConnectionError(f"{page_name.capitalize()} {method} request failed with HTTP status {response.status}")
+
     async def login(self) -> bool:
         if not self.csrf_token:
             raise NSKESAPIConnectionError("Preflight must be called before login")
@@ -145,10 +155,7 @@ class NSKESAPIClient:
                 self._log_page_diagnostics("Login", response, html)
 
                 if self._is_login_page(html):
-                    _LOGGER.error(
-                        "Login was not accepted: %s",
-                        html_to_str(html, "#loginForm .errorMessage"),
-                    )
+                    _LOGGER.error("Login was not accepted: %s", html_to_str(html, "#loginForm .errorMessage"))
                     return False
 
             _LOGGER.debug("Login response accepted and session verified")
@@ -159,8 +166,7 @@ class NSKESAPIClient:
         except Exception as err:
             raise NSKESAPIConnectionError("Failed to connect to NSKES during login") from err
 
-    async def get_debts_accounts(self) -> dict[str, Any] | None:
-        """Fetch accounts data."""
+    async def get_debts_accounts(self) -> dict[str, Any]:
         url = urljoin(API_BASE_URL, API_URL_DEBTS_ACCOUNTS)
         try:
             async with self._session.get(
@@ -170,30 +176,42 @@ class NSKESAPIClient:
                     "Accept": "application/json, text/javascript, */*; q=0.01",
                 },
             ) as response:
-                if response.status in (401, 403) or response.url.path.rstrip("/") == "/login":
-                    raise NSKESAPIAuthError("NSKES session is not authenticated")
-                if response.status != 200:
-                    text = await response.text()
-                    _LOGGER.error("Failed to fetch debts accounts: %s", text)
-                    raise NSKESAPIConnectionError(
-                        f"Debts accounts request failed with HTTP status {response.status}"
-                    )
+                self._assert_authenticated(response)
+                await self._assert_is_ok(response, 'debts accounts')
                 data = await response.json()
                 if not isinstance(data, dict) or not isinstance(data.get("items"), list):
-                    raise NSKESAPIConnectionError("Invalid debts accounts response")
+                    raise NSKESAPIConnectionError("Invalid debts accounts GET response")
                 return data
         except NSKESAPIConnectionError:
             raise
         except Exception as err:
             raise NSKESAPIConnectionError("Failed to fetch accounts from NSKES") from err
 
-    async def get_meters_readings(self, contract_id: str) -> dict[str, Any] | None:
-        # TODO
-        url = urljoin(API_BASE_URL, API_URL_POST_METER_READINGS)
+    async def get_meters_readings(self, contract_id: str) -> list[dict[str, Any]]:
+        url = urljoin(API_BASE_URL, API_URL_METER_READINGS)
+        try:
+            async with self._session.get(
+                url,
+                params={"contractId": contract_id, "asJson": 1},
+                headers={
+                    "X-Requested-With": "XMLHttpRequest",
+                    "Accept": "application/json, text/javascript, */*; q=0.01",
+                },
+            ) as response:
+                self._assert_authenticated(response)
+                await self._assert_is_ok(response, 'meter readings')
+                data = await response.json()
+                if not isinstance(data, dict) or not isinstance(data.get("devices"), list):
+                    raise NSKESAPIConnectionError("Invalid meters readings GET response")
+                return data.get("devices")
+        except NSKESAPIConnectionError:
+            raise
+        except Exception as err:
+            raise NSKESAPIConnectionError("Failed to fetch meters readings from NSKES") from err
 
     async def post_meters_readings(self, contract_id: str, readings: list[dict[str, Any]], remember: bool) -> dict[str, Any] | None:
         # TODO: simulate flag
-        url = urljoin(API_BASE_URL, API_URL_POST_METER_READINGS)
+        url = urljoin(API_BASE_URL, API_URL_METER_READINGS)
 
     # async def post_meters(self, payload: dict[str, Any]) -> None:
     #     """Submit meter readings using the current authenticated session."""
