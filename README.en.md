@@ -52,8 +52,55 @@ Use the username and password from your NSKES personal account. Credentials are 
 ## Features
 
 - Retrieves active meters, including serial number, meter type, next verification date, current reading, and the date of the most recent reading submission.
+- Retrieves the account number, address, and supplier details (name and address).
+- Fires an event when a meter verification date is approaching.
 
-Data is updated once per hour. The integration creates entities for the meter readings and tariffs available in the personal account when the integration is set up.
+Data is updated once per hour. The integration creates a separate device with meter and supplier sensors for each account.
+
+### Meter verification event
+
+The `nskes_meter_verification_alert` event is fired when the verification date of an enabled, active meter sensor is 30 calendar days away or less, including when the date has already passed. Under normal operation, the event is fired once per meter and verification date, even after Home Assistant restarts. A new event can be fired if the verification date changes. The integration also creates a persistent Home Assistant notification in the system language.
+
+Event data: `entry_id`, `entity_id`, `account_id`, `contract_id`, `serial_number`, `phase`, `date_state_verification`, and `days_left`. For a past date, `days_left` is negative. The Home Assistant event bus does not persist events: an automation may miss an event if it has not yet loaded at startup. The sent marker is saved after the event is fired and the notification is created. If the marker is not saved, the event may be fired again. Firing an event does not guarantee that an automation has processed it.
+
+Automation example:
+
+```yaml
+automation:
+  - alias: Meter verification
+    triggers:
+      - trigger: event
+        event_type: nskes_meter_verification_alert
+    actions:
+      - action: notify.mobile_app_PHONE
+        data:
+          title: Meter verification is approaching
+          message: >-
+            Meter #{{ trigger.event.data.serial_number }},
+            Acct.No.: #{{ trigger.event.data.account_id }}:
+            verification on {{ trigger.event.data.date_state_verification | as_timestamp |
+            timestamp_custom('%d.%m.%Y') }}
+          data:
+            push:
+              interruption-level: time-sensitive
+```
+
+### Meter reading submission event
+
+The `nskes_send_meters` event accepts a string `account_id` (or `contract_id`) and a list of `readings` for that account. Each list item must contain `serial_number` and `value`. The serial number must exactly match the meter number in the integration. For example, an automation action:
+
+```yaml
+- event: nskes_send_meters
+  event_data:
+    account_id: "123456"
+    readings:
+      - serial_number: "123-45"
+        value: 42.5
+```
+
+Before submission, the integration retrieves the current list of active meters from the website for the selected account and checks whether readings can be submitted. Rejected readings and errors are recorded in the log. One event applies to one account; if an account appears in multiple integration entries, the first entry is used.
+
+After processing, the integration requests a full coordinator refresh, including all accounts, their meters, and tariffs. Home Assistant may delay frequent refresh requests. A refresh error does not mean that the submission failed.
 
 ## Limitations and troubleshooting
 

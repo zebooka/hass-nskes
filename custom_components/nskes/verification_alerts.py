@@ -74,6 +74,7 @@ class MeterVerificationAlerts:
                     "account_id": sensor._account_id,
                     "contract_id": sensor._contract_id,
                     "serial_number": attributes.get("serial_number"),
+                    "phase": attributes.get("phase"),
                     "date_state_verification": date_state_verification.isoformat(),
                     "days_left": days_left,
                 },
