@@ -1,7 +1,7 @@
 """Tests for meter and company sensor behaviour."""
 import asyncio
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.const import UnitOfEnergy
@@ -102,3 +102,42 @@ def test_setup_adds_and_deduplicates_sensors_on_updates():
         assert add.call_count == 2
         assert len(add.call_args.args[0]) == 1
         assert add.call_args.args[0][0].unique_id.endswith("_meter_456")
+
+
+def test_setup_updates_manufacturer_and_skips_invalid_meters():
+    coordinator, _, account = make_coordinator()
+    account["contracts"]["2"]["meters"].update({"invalid": "bad", "missing": {}})
+    entry = MagicMock(entry_id="entry", runtime_data=coordinator)
+    registry = MagicMock()
+    registry.async_get_device.return_value = SimpleNamespace(id="device", manufacturer="Old supplier")
+    add = MagicMock()
+    with patch("custom_components.nskes.sensor.async_get_device_registry", return_value=registry):
+        asyncio.run(async_setup_entry(MagicMock(), entry, add))
+    registry.async_update_device.assert_called_once_with("device", manufacturer="Supplier")
+    assert len(add.call_args.args[0]) == 2
+
+
+def test_company_sensor_handles_missing_account_or_contract():
+    coordinator, _, account = make_coordinator()
+    sensor = NSKESCompanySensor(coordinator, "1", "2")
+    del account["contracts"]["2"]
+    assert sensor.native_value is None
+    assert sensor.extra_state_attributes == {}
+    coordinator.data = None
+    assert sensor.extra_state_attributes == {}
+
+
+def test_meter_schedules_verification_on_add_and_update():
+    coordinator, meter, _ = make_coordinator()
+    sensor = NSKESMeterSensor(coordinator, meter, "1", "2")
+    hass = MagicMock()
+    sensor.hass = hass
+    coordinator.verification_alerts.async_check = MagicMock(return_value="check task")
+    with patch("homeassistant.helpers.update_coordinator.CoordinatorEntity.async_added_to_hass", new=AsyncMock()) as added, \
+         patch("homeassistant.helpers.update_coordinator.CoordinatorEntity._handle_coordinator_update") as update:
+        asyncio.run(sensor.async_added_to_hass())
+        sensor._handle_coordinator_update()
+    added.assert_awaited_once()
+    update.assert_called_once()
+    assert coordinator.verification_alerts.async_check.call_count == 2
+    assert hass.async_create_task.call_count == 2

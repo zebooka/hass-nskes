@@ -1,5 +1,6 @@
 """Tests for login and accounts retrieval."""
 import asyncio
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import parse_qs
@@ -27,6 +28,126 @@ def response(status=200, path="/debts/get-accounts/", data=None, text=""):
     context.__aenter__ = AsyncMock(return_value=result)
     context.__aexit__ = AsyncMock(return_value=None)
     return context
+
+
+def test_session_lifecycle_and_missing_session():
+    async def run():
+        client = NSKESAPIClient("user", "password")
+        with pytest.raises(RuntimeError, match="async context manager"):
+            _ = client._session
+        async with client as active:
+            assert active is client
+            session = client._session
+            assert not session.closed
+        assert session.closed
+        assert client.session is None
+        await client.__aexit__(None, None, None)
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("status,html,expected", [
+    (200, '<form class="auth-form"><input name="_csrf-lk" value="token"></form>', {"_csrf-lk": "token"}),
+    (200, '<form class="auth-form"></form>', None),
+    (500, '', None),
+])
+def test_preflight_checks_status_and_extracts_token(status, html, expected):
+    client = NSKESAPIClient("user", "password")
+    client.session = MagicMock()
+    client.session.get.return_value = response(status=status, path="/login/", text=html)
+    assert asyncio.run(client.preflight()) == expected
+    assert client.csrf_token == ("token" if expected else None)
+
+
+@pytest.mark.parametrize("error", [aiohttp.ClientConnectionError("offline"), ValueError("unexpected")])
+def test_preflight_connection_or_unexpected_error_returns_none(error):
+    client = NSKESAPIClient("user", "password")
+    client.session = MagicMock()
+    client.session.get.side_effect = error
+    assert asyncio.run(client.preflight()) is None
+
+
+def test_login_requires_preflight():
+    client = NSKESAPIClient("user", "password")
+    with pytest.raises(NSKESAPIConnectionError, match="Preflight"):
+        asyncio.run(client.login())
+
+
+def test_login_wraps_connection_failure():
+    client = NSKESAPIClient("user", "password")
+    client.csrf_token = "token"
+    client.session = MagicMock()
+    client.session.post.side_effect = aiohttp.ClientConnectionError("offline")
+    with pytest.raises(NSKESAPIConnectionError, match="during login"):
+        asyncio.run(client.login())
+
+
+def test_accounts_wraps_unexpected_errors():
+    client = NSKESAPIClient("user", "password")
+    client.session = MagicMock()
+    client.session.get.side_effect = ValueError("invalid")
+    with pytest.raises(NSKESAPIConnectionError, match="Failed to fetch accounts"):
+        asyncio.run(client.get_debts_accounts())
+
+
+def test_get_meter_readings_request_and_result():
+    client = NSKESAPIClient("user", "password")
+    client.session = MagicMock()
+    devices = [{"serialNumber": "123"}]
+    client.session.get.return_value = response(path="/debts/enter-meter-readings/", data={"devices": devices})
+    assert asyncio.run(client.get_meters_readings("c1")) == devices
+    args, kwargs = client.session.get.call_args
+    assert args[0] == "https://narod.nskes.ru/debts/enter-meter-readings/"
+    assert kwargs["params"] == {"contractId": "c1", "asJson": 1}
+    assert kwargs["headers"]["X-Requested-With"] == "XMLHttpRequest"
+    assert "application/json" in kwargs["headers"]["Accept"]
+
+
+@pytest.mark.parametrize("status,path,data,error", [
+    (401, "/debts/enter-meter-readings/", None, NSKESAPIAuthError),
+    (403, "/debts/enter-meter-readings/", None, NSKESAPIAuthError),
+    (200, "/login/", None, NSKESAPIAuthError),
+    (500, "/debts/enter-meter-readings/", None, NSKESAPIConnectionError),
+    (200, "/debts/enter-meter-readings/", {}, NSKESAPIConnectionError),
+    (200, "/debts/enter-meter-readings/", {"devices": {}}, NSKESAPIConnectionError),
+    (200, "/debts/enter-meter-readings/", [], NSKESAPIConnectionError),
+])
+def test_get_meter_readings_rejects_errors_and_invalid_data(status, path, data, error):
+    client = NSKESAPIClient("user", "password")
+    client.session = MagicMock()
+    client.session.get.return_value = response(status=status, path=path, data=data)
+    with pytest.raises(error):
+        asyncio.run(client.get_meters_readings("c1"))
+
+
+def test_get_meter_readings_wraps_unexpected_failure():
+    client = NSKESAPIClient("user", "password")
+    client.session = MagicMock()
+    client.session.get.side_effect = ValueError("bad response")
+    with pytest.raises(NSKESAPIConnectionError, match="Failed to fetch meters readings"):
+        asyncio.run(client.get_meters_readings("c1"))
+
+
+def test_post_meter_readings_invalid_json_currently_propagates_decode_error():
+    client = NSKESAPIClient("user", "password")
+    client.session = MagicMock()
+    context = response()
+    context.__aenter__.return_value.json.side_effect = json.JSONDecodeError("invalid", "x", 0)
+    client.session.post.return_value = context
+    with pytest.raises(json.JSONDecodeError):
+        asyncio.run(client.post_meters_readings("c1", {}, False))
+
+
+def test_post_meter_readings_non_object_json_currently_raises_attribute_error():
+    client = NSKESAPIClient("user", "password")
+    client.session = MagicMock()
+    client.session.post.return_value = response(data=[])
+    with pytest.raises(AttributeError):
+        asyncio.run(client.post_meters_readings("c1", {}, False))
+
+
+@pytest.mark.parametrize("value,expected", [("01.02.2026", "2026-02-01"), ("", None), ("invalid", None), (None, None)])
+def test_client_parse_date(value, expected):
+    assert NSKESAPIClient("user", "password")._parse_date(value) == expected
 
 
 def test_accounts_request_uses_ajax_and_returns_json():

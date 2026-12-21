@@ -80,3 +80,18 @@ def test_links_extraction() -> None:
 def test_extract_cell_href(html, expected) -> None:
     cell = BeautifulSoup(html, "html.parser").select_one("td")
     assert extract_cell_href(cell) == expected
+
+
+def test_multiple_children_and_attribute_modes():
+    html = '<div><p data-id="1">Text <b>nested</b></p><p data-id="2">Other</p></div>'
+    assert html_to_json(html, {"selector": "p", "multiple": True, "children": {"nested": "b"}}) == [{"nested": "nested"}, {"nested": None}]
+    assert html_to_json(html, {"selector": "p", "attribute": "fulltext"}) == "Textnested"
+    assert html_to_json(html, {"selector": "b", "attribute": "html"}) == "<b>nested</b>"
+    assert html_to_json(html, {}) is None
+
+
+def test_invalid_html_and_selectors_are_handled():
+    assert html_to_json(None, {"selector": "p"}) is None
+    assert html_to_json("<p>text</p>", {"selector": "["}) is None
+    assert extract_table_cells("<table></table>", "[", "table") is None
+    assert extract_cell_text(None) == ""

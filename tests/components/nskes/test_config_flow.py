@@ -7,7 +7,8 @@ import pytest
 
 from custom_components.nskes.api_client import NSKESAPIConnectionError
 from custom_components.nskes.config_flow import (
-    CannotConnect, ConfigFlow, InvalidAuth, validate_input,
+    AccountParseError, CannotConnect, ConfigFlow, InvalidAuth, _require_options_data,
+    _select, validate_input,
 )
 
 
@@ -128,3 +129,45 @@ def test_reconfigure_updates_existing_entry():
         entry, unique_id="newuser", title="NewUser", data={"username": "NewUser", "password": "new"}
     )
     assert result["reason"] == "reconfigure_successful"
+
+
+def test_reauth_initial_step_shows_form_with_title():
+    instance = flow()
+    instance._get_reauth_entry = MagicMock(return_value=SimpleNamespace(title="My account"))
+    result = asyncio.run(instance.async_step_reauth({}))
+    assert instance.context["title_placeholders"] == {"name": "My account"}
+    assert result["step_id"] == "reauth_confirm"
+
+
+@pytest.mark.parametrize("error,key", [(CannotConnect(), "cannot_connect"), (InvalidAuth(), "invalid_auth"),
+                                        (AccountParseError(), "account_parse_error"), (ValueError(), "unknown")])
+def test_reconfigure_validation_errors(error, key):
+    instance = flow()
+    instance._get_reconfigure_entry = MagicMock(return_value=SimpleNamespace(entry_id="one", data={}))
+    with patch("custom_components.nskes.config_flow.validate_input", new=AsyncMock(side_effect=error)):
+        result = asyncio.run(instance.async_step_reconfigure({"username": "user", "password": "secret"}))
+    assert result["errors"] == {"base": key}
+
+
+def test_user_account_parse_error():
+    instance = flow()
+    with patch("custom_components.nskes.config_flow.validate_input", new=AsyncMock(side_effect=AccountParseError())):
+        result = asyncio.run(instance.async_step_user({"username": "user", "password": "secret"}))
+    assert result["errors"] == {"base": "account_parse_error"}
+
+
+@pytest.mark.parametrize("runtime,expected", [(None, "not_ready"), (SimpleNamespace(data=None), "not_ready"),
+                                               (SimpleNamespace(data={}), "ready")])
+def test_options_guard(runtime, expected):
+    instance = SimpleNamespace(config_entry=SimpleNamespace(runtime_data=runtime),
+                               async_abort=lambda reason: reason)
+    @_require_options_data
+    async def step(self):
+        return "ready"
+    assert asyncio.run(step(instance)) == expected
+
+
+def test_select_config():
+    selector = _select(("one", "two"), "choice")
+    assert selector.config["options"] == ["one", "two"]
+    assert selector.config["translation_key"] == "choice"

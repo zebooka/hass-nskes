@@ -8,7 +8,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.nskes.api_client import NSKESAPIAuthError, NSKESAPIConnectionError
-from custom_components.nskes.coordinator import NSKESDataUpdateCoordinator
+from custom_components.nskes.coordinator import NSKESDataUpdateCoordinator, SCAN_INTERVAL
 
 
 def make_client(accounts=None):
@@ -19,6 +19,17 @@ def make_client(accounts=None):
     client.login = AsyncMock(return_value=True)
     client.get_debts_accounts = AsyncMock(return_value=accounts if accounts is not None else {"items": []})
     return client
+
+
+def test_coordinator_initialization_configures_refresh_interval():
+    hass, entry = MagicMock(), MagicMock()
+    with patch("homeassistant.helpers.update_coordinator.DataUpdateCoordinator.__init__", return_value=None) as parent:
+        coordinator = NSKESDataUpdateCoordinator(hass, entry)
+    assert coordinator.entry is entry
+    assert parent.call_args.args[0] is hass
+    assert parent.call_args.kwargs["config_entry"] is entry
+    assert parent.call_args.kwargs["name"] == "nskes"
+    assert parent.call_args.kwargs["update_interval"] == SCAN_INTERVAL
 
 
 def update(client):
