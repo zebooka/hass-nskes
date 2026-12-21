@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import parse_qs
 
+import aiohttp
 import pytest
 from yarl import URL
 
@@ -101,6 +102,67 @@ def test_login_form_is_rejected_without_accounts_request():
 
     assert asyncio.run(client.login()) is False
     client.get_debts_accounts.assert_not_awaited()
+
+
+@pytest.mark.parametrize("remember,flag,other_flag", [
+    (False, "calculate", "remember"),
+    (True, "remember", "calculate"),
+])
+def test_post_meter_readings_sends_multipart_form(remember, flag, other_flag):
+    client = NSKESAPIClient("test@example.com", "password")
+    client.session = MagicMock()
+    client.session.post.return_value = response(data={"devices": []})
+    payload = {"EnterMeterReadings[readings][1]": 60650.5, "other": ["a", "b"]}
+
+    assert asyncio.run(client.post_meters_readings("contract 1", payload, remember)) is None
+
+    args, kwargs = client.session.post.call_args
+    assert args[0] == "https://narod.nskes.ru/debts/enter-meter-readings/"
+    assert kwargs["params"] == {"contractId": "contract 1"}
+    assert kwargs["allow_redirects"] is False
+    form = kwargs["data"]
+    assert isinstance(form, aiohttp.MultipartWriter)
+    assert form.headers["Content-Type"].startswith("multipart/form-data; boundary=")
+    writer = SimpleNamespace(write=AsyncMock())
+    asyncio.run(form.write(writer))
+    body = b"".join(call.args[0] for call in writer.write.await_args_list)
+    assert b'name="EnterMeterReadings[readings][1]"' in body
+    assert b"\r\n\r\n60650.5\r\n" in body
+    assert body.count(b'name="other"') == 2
+    assert f'name="{flag}"'.encode() in body
+    assert b"\r\n\r\n1\r\n" in body
+    assert f'name="{other_flag}"'.encode() not in body
+    assert payload == {"EnterMeterReadings[readings][1]": 60650.5, "other": ["a", "b"]}
+
+
+def test_post_meter_readings_rejects_http_error_before_reading_json():
+    client = NSKESAPIClient("test@example.com", "password")
+    client.session = MagicMock()
+    context = response(status=500, data={"Error": True, "ErrorText": "server error"})
+    client.session.post.return_value = context
+
+    with pytest.raises(NSKESAPIConnectionError, match="HTTP status 500"):
+        asyncio.run(client.post_meters_readings("1", {}, False))
+    context.__aenter__.return_value.json.assert_not_awaited()
+
+
+@pytest.mark.parametrize("remember", [False, True])
+def test_post_meter_readings_propagates_api_error(remember):
+    client = NSKESAPIClient("test@example.com", "password")
+    client.session = MagicMock()
+    client.session.post.return_value = response(data={"Error": True, "ErrorText": "Invalid reading"})
+
+    with pytest.raises(NSKESAPIConnectionError, match="^Invalid reading$"):
+        asyncio.run(client.post_meters_readings("1", {}, remember))
+
+
+def test_post_meter_readings_wraps_connection_errors():
+    client = NSKESAPIClient("test@example.com", "password")
+    client.session = MagicMock()
+    client.session.post.side_effect = aiohttp.ClientConnectionError("offline")
+
+    with pytest.raises(NSKESAPIConnectionError, match="Failed to connect to NSKES during meter submission"):
+        asyncio.run(client.post_meters_readings("1", {}, False))
 
 
 @pytest.mark.parametrize("error,expected", [

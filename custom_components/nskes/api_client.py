@@ -209,25 +209,28 @@ class NSKESAPIClient:
         except Exception as err:
             raise NSKESAPIConnectionError("Failed to fetch meters readings from NSKES") from err
 
-    async def post_meters_readings(self, contract_id: str, readings: list[dict[str, Any]], remember: bool) -> dict[str, Any] | None:
-        # TODO: simulate flag
+    async def post_meters_readings(self, contract_id: str, payload: dict[str, Any], remember: bool) -> dict[str, Any] | None:
         url = urljoin(API_BASE_URL, API_URL_METER_READINGS)
-
-    # async def post_meters(self, payload: dict[str, Any]) -> None:
-    #     """Submit meter readings using the current authenticated session."""
-    #     url = urljoin(API_BASE_URL, API_URL_METERS_SAVE)
-    #     try:
-    #         async with self._session.post(
-    #             url,
-    #             data=urlencode(payload, doseq=True),
-    #             headers={"Content-Type": "application/x-www-form-urlencoded"},
-    #             allow_redirects=False,
-    #         ) as response:
-    #             _LOGGER.debug("Meter readings POST %s: %s code: %s", response.url, response.status, await response.text())
-    #             if response.status >= 400:
-    #                 raise NSKESAPIConnectionError(f"Meter submission failed with HTTP status {response.status}")
-    #     except (aiohttp.ClientError, TimeoutError) as err:
-    #         raise NSKESAPIConnectionError("Failed to connect to NSKES during meter submission") from err
+        form = aiohttp.MultipartWriter("form-data")
+        for name, value in payload.items():
+            for item in value if isinstance(value, (list, tuple)) else (value,):
+                part = form.append(str(item))
+                part.set_content_disposition("form-data", name=name)
+        part = form.append("1")
+        part.set_content_disposition("form-data", name="remember" if remember else "calculate")
+        try:
+            async with self._session.post(
+                url,
+                params={"contractId": contract_id},
+                data=form,
+                allow_redirects=False,
+            ) as response:
+                await self._assert_is_ok(response, "meter readings", method="POST")
+                data = await response.json()
+                if data.get("Error") is True:
+                    raise NSKESAPIConnectionError(data.get("ErrorText"))
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise NSKESAPIConnectionError("Failed to connect to NSKES during meter submission") from err
 
     def _parse_date(self, date_str: str, format_in: str = "%d.%m.%Y") -> str | None:
         """Parse date string and convert to ISO format (YYYY-MM-DD)."""

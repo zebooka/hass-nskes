@@ -117,41 +117,39 @@ class MeterSubmission:
                 if not payload or self.coordinators.get(entry_id) is not coordinator:
                     _LOGGER.error("No meters readings to send or no coordinator for entry %s found", entry_id)
                     return
-                # TODO: add check with remember=False before posting
+                await client.post_meters_readings(contract_id, payload, False)
                 await client.post_meters_readings(contract_id, payload, True)
         except Exception:
             _LOGGER.exception("Unable to submit meter readings for contract %s", contract_id)
 
     def _prepare_payload(
-        self, account_id: str, readings: list[Any], devices: list[dict[str, Any]]
+        self,
+        contract_id: str,
+        readings: list[dict[str, Any]],
+        devices: list[dict[str, Any]],
     ) -> dict[str, Any]:
-        """Validate readings using freshly fetched active meter data."""
         payload = {}
         devices_per_serial_number = {}
         for device in devices:
-            devices_per_serial_number
-
-        i = 1
+            devices_per_serial_number[device["serialNumber"]] = device
 
         for reading in readings:
             try:
                 if not isinstance(reading, dict) or not "serial_number" in reading or not "value" in reading:
-                    raise KeyError(f"Meter reading has insufficient data for submission: {reading}", reading)
+                    raise KeyError(f"Meter reading has insufficient data for submission: {reading}")
                 serial_number = reading["serial_number"]
                 value = float(reading["value"])
-                if (meter := meters.get(reading["serial_number"])) is None:
-                    raise LookupError(f"Active meter {serial_number} not found in account {account_id}")
-                if not meter.get("nskes_id"):
-                    raise ValueError(f"Meter {serial_number} in account {account_id} has readings submission blocked")
-                old_value = float(meter.get("value", 0))
-                diff =  value - old_value
-                if diff < 0:
-                    raise ValueError(f"Meter {serial_number} in account {account_id} has value {old_value} larger than submitted {value}")
+
+                if (device := devices_per_serial_number.get(reading["serial_number"])) is None:
+                    raise LookupError(f"Active meter {serial_number} not found in contract {contract_id}")
+
+                old_value = float(device.get("meterReading", 0))
+                if value < old_value:
+                    raise ValueError(f"Meter {serial_number} in contract {contract_id} has value {old_value} larger than submitted {value}")
 
                 payload.update({
-                    f"EnterMeterReadings[readings][1]": value,
+                    f"EnterMeterReadings[readings][{device['number']}]": value,
                 })
-                i += 1
             except (KeyError, LookupError, ValueError) as e:
                 _LOGGER.warning(e)
 
