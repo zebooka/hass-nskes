@@ -46,8 +46,9 @@ def test_session_lifecycle_and_missing_session():
 
 
 @pytest.mark.parametrize("status,html,expected", [
-    (200, '<form class="auth-form"><input name="_csrf-lk" value="token"></form>', {"_csrf-lk": "token"}),
-    (200, '<form class="auth-form"></form>', None),
+    (200, '<html><head><meta name="csrf-token" content="token"></head><body><form class="auth-form"><input name="_csrf-lk" value="other"></form></body></html>', {"_csrf-lk": "token"}),
+    (200, '<html><head></head><body><form class="auth-form"><input name="_csrf-lk" value="token"></form></body></html>', None),
+    (200, '<html><head><meta name="csrf-token" content=""></head></html>', None),
     (500, '', None),
 ])
 def test_preflight_checks_status_and_extracts_token(status, html, expected):
@@ -129,6 +130,7 @@ def test_get_meter_readings_wraps_unexpected_failure():
 
 def test_post_meter_readings_invalid_json_currently_propagates_decode_error():
     client = NSKESAPIClient("user", "password")
+    client.csrf_token = "token"
     client.session = MagicMock()
     context = response()
     context.__aenter__.return_value.json.side_effect = json.JSONDecodeError("invalid", "x", 0)
@@ -139,6 +141,7 @@ def test_post_meter_readings_invalid_json_currently_propagates_decode_error():
 
 def test_post_meter_readings_non_object_json_currently_raises_attribute_error():
     client = NSKESAPIClient("user", "password")
+    client.csrf_token = "token"
     client.session = MagicMock()
     client.session.post.return_value = response(data=[])
     with pytest.raises(AttributeError):
@@ -188,10 +191,11 @@ def test_login_accepts_response_without_fetching_accounts(username, login_type):
     client = NSKESAPIClient(username, "password")
     client.csrf_token = "token"
     client.session = MagicMock()
-    client.session.post.return_value = response(path="/", text="<html>response</html>")
+    client.session.post.return_value = response(path="/", text='<html><head><meta name="csrf-token" content="new-token"></head><body>response</body></html>')
     client.get_debts_accounts = AsyncMock()
 
     assert asyncio.run(client.login()) is True
+    assert client.csrf_token == "new-token"
     client.get_debts_accounts.assert_not_awaited()
     client.session.get.assert_not_called()
     args, kwargs = client.session.post.call_args
@@ -222,7 +226,45 @@ def test_login_form_is_rejected_without_accounts_request():
     client.get_debts_accounts = AsyncMock()
 
     assert asyncio.run(client.login()) is False
+    assert client.csrf_token == "token"
     client.get_debts_accounts.assert_not_awaited()
+
+
+@pytest.mark.parametrize("html", ["<html><head></head></html>", '<html><head><meta name="csrf-token" content=""></head></html>'])
+def test_login_rejects_missing_post_login_csrf_token(html):
+    client = NSKESAPIClient("user", "password")
+    client.csrf_token = "old-token"
+    client.session = MagicMock()
+    client.session.post.return_value = response(path="/", text=html)
+    with pytest.raises(NSKESAPIConnectionError, match="CSRF token not found in login response"):
+        asyncio.run(client.login())
+    assert client.csrf_token is None
+
+
+def test_post_uses_csrf_token_refreshed_after_login():
+    client = NSKESAPIClient("user", "password")
+    client.session = MagicMock()
+    client.session.get.return_value = response(path="/login/", text='<html><head><meta name="csrf-token" content="before-login"></head></html>')
+    client.session.post.side_effect = [
+        response(path="/", text='<html><head><meta name="csrf-token" content="after-login"></head></html>'),
+        response(data={"devices": []}),
+    ]
+    assert asyncio.run(client.preflight()) == {"_csrf-lk": "before-login"}
+    assert asyncio.run(client.login()) is True
+    assert parse_qs(client.session.post.call_args_list[0].kwargs["data"])["_csrf-lk"] == ["before-login"]
+    asyncio.run(client.post_meters_readings("contract", {}, False))
+    assert client.session.post.call_args_list[1].kwargs["headers"]["X-Csrf-Token"] == "after-login"
+
+
+@pytest.mark.parametrize("csrf_token", [None, ""])
+@pytest.mark.parametrize("remember", [False, True])
+def test_post_without_csrf_token_requires_preflight(csrf_token, remember):
+    client = NSKESAPIClient("user", "password")
+    client.csrf_token = csrf_token
+    client.session = MagicMock()
+    with pytest.raises(NSKESAPIConnectionError, match="Preflight must be called before meter submission"):
+        asyncio.run(client.post_meters_readings("contract", {}, remember))
+    client.session.post.assert_not_called()
 
 
 @pytest.mark.parametrize("remember,flag,other_flag", [
@@ -231,6 +273,7 @@ def test_login_form_is_rejected_without_accounts_request():
 ])
 def test_post_meter_readings_sends_multipart_form(remember, flag, other_flag):
     client = NSKESAPIClient("test@example.com", "password")
+    client.csrf_token = "csrf-token"
     client.session = MagicMock()
     client.session.post.return_value = response(data={"devices": []})
     payload = {"EnterMeterReadings[readings][1]": 60650.5, "other": ["a", "b"]}
@@ -240,13 +283,25 @@ def test_post_meter_readings_sends_multipart_form(remember, flag, other_flag):
     args, kwargs = client.session.post.call_args
     assert args[0] == "https://narod.nskes.ru/debts/enter-meter-readings/"
     assert kwargs["params"] == {"contractId": "contract 1"}
-    assert kwargs["allow_redirects"] is False
+    assert kwargs["headers"] == {
+        "X-Csrf-Token": "csrf-token",
+        "X-Requested-With": "XMLHttpRequest",
+        "Accept": "application/json, text/javascript, */*; q=0.01",
+    }
+    assert kwargs["allow_redirects"] is True
     form = kwargs["data"]
     assert isinstance(form, aiohttp.MultipartWriter)
     assert form.headers["Content-Type"].startswith("multipart/form-data; boundary=")
     writer = SimpleNamespace(write=AsyncMock())
     asyncio.run(form.write(writer))
     body = b"".join(call.args[0] for call in writer.write.await_args_list)
+    boundary = form.boundary.encode()
+    parts = body.split(b"--" + boundary)[1:-1]
+    assert len(parts) == 4
+    for part in parts:
+        headers, _ = part.lstrip(b"\r\n").split(b"\r\n\r\n", 1)
+        assert headers.startswith(b"Content-Disposition: form-data; name=")
+        assert len(headers.split(b"\r\n")) == 1
     assert b'name="EnterMeterReadings[readings][1]"' in body
     assert b"\r\n\r\n60650.5\r\n" in body
     assert body.count(b'name="other"') == 2
@@ -258,6 +313,7 @@ def test_post_meter_readings_sends_multipart_form(remember, flag, other_flag):
 
 def test_post_meter_readings_rejects_http_error_before_reading_json():
     client = NSKESAPIClient("test@example.com", "password")
+    client.csrf_token = "token"
     client.session = MagicMock()
     context = response(status=500, data={"Error": True, "ErrorText": "server error"})
     client.session.post.return_value = context
@@ -270,6 +326,7 @@ def test_post_meter_readings_rejects_http_error_before_reading_json():
 @pytest.mark.parametrize("remember", [False, True])
 def test_post_meter_readings_propagates_api_error(remember):
     client = NSKESAPIClient("test@example.com", "password")
+    client.csrf_token = "token"
     client.session = MagicMock()
     client.session.post.return_value = response(data={"Error": True, "ErrorText": "Invalid reading"})
 
@@ -279,6 +336,7 @@ def test_post_meter_readings_propagates_api_error(remember):
 
 def test_post_meter_readings_wraps_connection_errors():
     client = NSKESAPIClient("test@example.com", "password")
+    client.csrf_token = "token"
     client.session = MagicMock()
     client.session.post.side_effect = aiohttp.ClientConnectionError("offline")
 

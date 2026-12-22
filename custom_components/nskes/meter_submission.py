@@ -12,7 +12,7 @@ from .const import CONF_PASSWORD, CONF_USERNAME, DOMAIN
 from .coordinator import NSKESDataUpdateCoordinator
 
 _LOGGER = logging.getLogger(__name__)
-EVENT_SEND_METER = "nskes_send_meters"
+EVENT_SEND_METER = f"{DOMAIN}_send_meters"
 _DATA_KEY = f"{DOMAIN}_meter_submission"
 
 
@@ -72,39 +72,23 @@ class MeterSubmission:
                     account_id if account_id else contract_id,
                 )
 
-        # try:
-        #     async with NSKESAPIClient(coordinator.entry.data[CONF_USERNAME], coordinator.entry.data[CONF_PASSWORD]) as client:
-        #         if not await client.preflight() or not await client.login():
-        #             _LOGGER.error("Unable to authenticate for meter submission to account %s", account_id)
-        #             return
-        #         if account_id not in client.accounts:
-        #             _LOGGER.error("Account %s is no longer available for meter submission", account_id)
-        #             return
-        #         meters = await client.get_debts_accounts()
-        #         if meters is None:
-        #             _LOGGER.error("Unable to fetch active meters for account %s", account_id)
-        #             return
-        #         payload = self._prepare_payload(account_id, readings, meters)
-        #         if not payload or self.coordinators.get(entry_id) is not coordinator:
-        #             _LOGGER.error("No meters to send or no coordinator for entry %s found", entry_id)
-        #             return
-        #         await client.post_meters(payload)
-        # except Exception:
-        #     _LOGGER.exception("Unable to submit meter readings for account %s", account_id)
-        #     return
-
     async def _handle_readings_for_account(self, entry_id: str, coordinator: NSKESDataUpdateCoordinator, account_id: str, readings: list[Any]) -> None:
         account = (coordinator.data or {}).get("accounts", {}).get(account_id, {})
+        if not account:
+            _LOGGER.error("Account %s not found for meter submission in entry %s", account_id, entry_id)
 
         for contract_id, contract in account.get("contracts", {}).items():
+            _LOGGER.debug("Submitting readings for contract %s %s: %s", contract_id, contract, readings)
             contract_readings = [
                 reading
                 for reading in readings
-                if isinstance(reading, dict) and reading.get("serial_number") in contract.get("meters", {})
+                if isinstance(reading, dict) and str(reading.get("serial_number", '')) in contract.get("meters", {})
             ]
 
             if contract_readings:
                 await self._handle_readings_for_contract(entry_id, coordinator, contract_id, contract_readings)
+            else:
+                _LOGGER.debug("No meters for submission in contract %s for entry %s", contract_id, entry_id)
 
     async def _handle_readings_for_contract(self, entry_id: str, coordinator: NSKESDataUpdateCoordinator, contract_id: str, readings: list[Any]) -> None:
         try:
@@ -113,6 +97,9 @@ class MeterSubmission:
                     _LOGGER.error("Unable to authenticate for meter submission to contract %s", contract_id)
                     return
                 devices = await client.get_meters_readings(contract_id)
+                if not devices:
+                    _LOGGER.error("No devices found in contract %s for entry %s found", contract_id, entry_id)
+                    return
                 payload = self._prepare_payload(contract_id, readings, devices)
                 if not payload or self.coordinators.get(entry_id) is not coordinator:
                     _LOGGER.error("No meters readings to send or no coordinator for entry %s found", entry_id)
@@ -137,10 +124,10 @@ class MeterSubmission:
             try:
                 if not isinstance(reading, dict) or not "serial_number" in reading or not "value" in reading:
                     raise KeyError(f"Meter reading has insufficient data for submission: {reading}")
-                serial_number = reading["serial_number"]
+                serial_number = str(reading["serial_number"])
                 value = float(reading["value"])
 
-                if (device := devices_per_serial_number.get(reading["serial_number"])) is None:
+                if (device := devices_per_serial_number.get(serial_number)) is None:
                     raise LookupError(f"Active meter {serial_number} not found in contract {contract_id}")
 
                 old_value = float(device.get("meterReading", 0))
