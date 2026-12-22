@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 from typing import Any
-from urllib.parse import quote, urlencode, urljoin, urlsplit
+from urllib.parse import urlencode, urljoin
 
 import aiohttp
 
@@ -13,6 +13,8 @@ from .const import (
     API_URL_LOGIN,
     API_URL_DEBTS_ACCOUNTS,
     API_URL_METER_READINGS,
+    API_HEADERS,
+    CSRF_TOKEN_CSS_SELECTOR,
     FORM_CSRF_TOKEN_FIELD,
     FORM_TYPE_LOGIN_FIELD,
     FORM_TYPE_LOGIN_EMAIL,
@@ -81,7 +83,7 @@ class NSKESAPIClient:
                     return None
 
                 html = await response.text()
-                csrf_token = html_to_str(html, "head meta[name=csrf-token]", attribute="content")
+                csrf_token = html_to_str(html, CSRF_TOKEN_CSS_SELECTOR, attribute="content")
                 if not csrf_token:
                     _LOGGER.error("CSRF token not found in HTML response")
                     return None
@@ -151,9 +153,7 @@ class NSKESAPIClient:
                     headers=headers,
             ) as response:
                 if response.status != 200:
-                    raise NSKESAPIConnectionError(
-                        f"Login request failed with HTTP status {response.status}"
-                    )
+                    raise NSKESAPIConnectionError(f"Login request failed with HTTP status {response.status}")
                 html = await response.text()
                 self._log_page_diagnostics("Login", response, html)
 
@@ -161,7 +161,7 @@ class NSKESAPIClient:
                     _LOGGER.error("Login was not accepted: %s", html_to_str(html, "#loginForm .errorMessage"))
                     return False
 
-                self.csrf_token = html_to_str(html, "head meta[name=csrf-token]", attribute="content")
+                self.csrf_token = html_to_str(html, CSRF_TOKEN_CSS_SELECTOR, attribute="content")
                 if not self.csrf_token:
                     raise NSKESAPIConnectionError("CSRF token not found in login response")
 
@@ -178,10 +178,7 @@ class NSKESAPIClient:
         try:
             async with self._session.get(
                 url,
-                headers={
-                    "X-Requested-With": "XMLHttpRequest",
-                    "Accept": "application/json, text/javascript, */*; q=0.01",
-                },
+                headers={**API_HEADERS},
             ) as response:
                 self._assert_authenticated(response)
                 await self._assert_is_ok(response, 'debts accounts')
@@ -200,10 +197,7 @@ class NSKESAPIClient:
             async with self._session.get(
                 url,
                 params={"contractId": contract_id, "asJson": 1},
-                headers={
-                    "X-Requested-With": "XMLHttpRequest",
-                    "Accept": "application/json, text/javascript, */*; q=0.01",
-                },
+                headers={**API_HEADERS},
             ) as response:
                 self._assert_authenticated(response)
                 await self._assert_is_ok(response, 'meter readings')
@@ -231,24 +225,12 @@ class NSKESAPIClient:
         part.headers.pop("Content-Type", None)
         part.set_content_disposition("form-data", name="remember" if remember else "calculate")
         try:
-            debug_writer = DebugWriter()
-            await form.write(debug_writer)
-
-            _LOGGER.debug(
-                "Meter readings request: url=%s, params=%s, content_type=%s, body=%s",
-                url,
-                {"contractId": contract_id},
-                form.headers["Content-Type"],
-                debug_writer.data.decode("utf-8", errors="replace"),
-            )
-
             async with self._session.post(
                 url,
                 params={"contractId": contract_id},
                 data=form,
                 headers={
-                    "X-Requested-With": "XMLHttpRequest",
-                    "Accept": "application/json, text/javascript, */*; q=0.01",
+                    **API_HEADERS,
                     "X-Csrf-Token": self.csrf_token,
                 },
                 allow_redirects=True,

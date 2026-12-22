@@ -1,7 +1,6 @@
 """Validate meter readings received through the Home Assistant event bus."""
 from __future__ import annotations
 
-from datetime import date
 import logging
 from typing import Any
 

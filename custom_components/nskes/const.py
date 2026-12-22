@@ -8,6 +8,12 @@ API_URL_LOGIN = "login/"
 API_URL_DEBTS_ACCOUNTS = "debts/get-accounts/"
 API_URL_METER_READINGS = "debts/enter-meter-readings/"
 
+# headers
+API_HEADERS = {
+    "X-Requested-With": "XMLHttpRequest",
+    "Accept": "application/json, text/javascript, */*; q=0.01",
+}
+
 # cookies
 COOKIE_ADV_LK = "advanced-lk"
 COOKIE_CSRF_LK = "_csrf-lk"
@@ -15,6 +21,9 @@ COOKIE_CSRF_LK = "_csrf-lk"
 # config
 CONF_USERNAME = "username"
 CONF_PASSWORD = "password"
+
+# selectors
+CSRF_TOKEN_CSS_SELECTOR = "head meta[name=csrf-token]"
 
 # login form
 FORM_CSRF_TOKEN_FIELD = "_csrf-lk"
