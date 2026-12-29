@@ -111,16 +111,12 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_PASSWORD: user_input[CONF_PASSWORD],
             }
             if reauth:
-                old_entry = self._get_reauth_entry()
-                self.hass.config_entries.async_update_entry(
-                    old_entry,
+                return self.async_update_reload_and_abort(
+                    self._get_reauth_entry(),
                     data=entry_data,
                     title=info["username"],
+                    reason="reauth_successful",
                 )
-                await self.hass.config_entries.async_reload(
-                    self._get_reauth_entry().entry_id
-                )
-                return self.async_abort(reason="reauth_successful")
 
             await self.async_set_unique_id(info["username"].casefold())
             self._abort_if_unique_id_configured()

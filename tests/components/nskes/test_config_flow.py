@@ -100,11 +100,24 @@ def test_reauth_updates_existing_entry():
     instance = flow()
     entry = SimpleNamespace(entry_id="entry")
     instance._get_reauth_entry = MagicMock(return_value=entry)
-    instance.hass.config_entries.async_reload = AsyncMock()
+    instance.async_update_reload_and_abort = MagicMock(return_value={"type": "abort", "reason": "reauth_successful"})
     with patch("custom_components.nskes.config_flow.validate_input", new=AsyncMock(return_value={"username": "user"})):
         result = asyncio.run(instance.async_step_reauth_confirm({"username": "user", "password": "new"}))
-    instance.hass.config_entries.async_update_entry.assert_called_once_with(entry, data={"username": "user", "password": "new"}, title="user")
-    instance.hass.config_entries.async_reload.assert_awaited_once_with("entry")
+    instance.async_update_reload_and_abort.assert_called_once_with(
+        entry, data={"username": "user", "password": "new"}, title="user", reason="reauth_successful"
+    )
+    assert result["reason"] == "reauth_successful"
+
+
+def test_reauth_schedules_one_reload():
+    instance = flow()
+    entry = SimpleNamespace(entry_id="entry")
+    instance._get_reauth_entry = MagicMock(return_value=entry)
+    with patch("custom_components.nskes.config_flow.validate_input", new=AsyncMock(return_value={"username": "user"})):
+        result = asyncio.run(instance.async_step_reauth_confirm({"username": "user", "password": "new"}))
+    instance.hass.config_entries.async_update_entry.assert_called_once()
+    instance.hass.config_entries.async_schedule_reload.assert_called_once_with("entry")
+    instance.hass.config_entries.async_reload.assert_not_called()
     assert result["reason"] == "reauth_successful"
 
 
@@ -128,6 +141,20 @@ def test_reconfigure_updates_existing_entry():
     instance.async_update_reload_and_abort.assert_called_once_with(
         entry, unique_id="newuser", title="NewUser", data={"username": "NewUser", "password": "new"}
     )
+    assert result["reason"] == "reconfigure_successful"
+
+
+def test_reconfigure_schedules_one_reload():
+    instance = flow()
+    instance.context["source"] = "reconfigure"
+    entry = SimpleNamespace(entry_id="one", data={"username": "old"})
+    instance._get_reconfigure_entry = MagicMock(return_value=entry)
+    instance.hass.config_entries.async_entries.return_value = [entry]
+    with patch("custom_components.nskes.config_flow.validate_input", new=AsyncMock(return_value={"username": "NewUser"})):
+        result = asyncio.run(instance.async_step_reconfigure({"username": "NewUser", "password": "new"}))
+    instance.hass.config_entries.async_update_entry.assert_called_once()
+    instance.hass.config_entries.async_schedule_reload.assert_called_once_with("one")
+    instance.hass.config_entries.async_reload.assert_not_called()
     assert result["reason"] == "reconfigure_successful"
 
 
